@@ -13,7 +13,7 @@ gebaute APK enthält aus deiner EXE rekompilierten Code – sie ist für dich, n
 Mewgenics ist © Glaiel Games / Edmund McMillen und Tyler Glaiel; dieses Projekt steht in keiner
 Verbindung zu ihnen.
 
-*English version: [README.md](README.md)*
+*Español: [README.md](README.md) · English version: [README.en.md](README.en.md)*
 
 ## Screenshots
 

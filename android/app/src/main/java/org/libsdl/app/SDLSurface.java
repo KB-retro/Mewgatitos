@@ -221,6 +221,8 @@ public class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
     // coordinates, so touches are normalized by the view size and absolute mouse/pen positions
     // are converted to surface pixels.
     static float sViewToSurfaceX = 1.0f, sViewToSurfaceY = 1.0f;
+    /** Mewgenics launcher option: short vibration when a finger touches the screen. */
+    public static boolean sHaptic = false;
     static float toSurfaceX(float x) { return x * sViewToSurfaceX; }
 
     @Override
@@ -266,6 +268,8 @@ public class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
 
         if (action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_POINTER_DOWN)
             i = event.getActionIndex();
+        if (sHaptic && (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN))
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
 
         do {
             int toolType = event.getToolType(i);

@@ -9,6 +9,11 @@
 #include <SDL3/SDL.h>
 #include <android/log.h>
 #include <pthread.h>
+#include <sched.h>
+#include <errno.h>
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <sys/stat.h>
 #include <sys/system_properties.h>
 #include <unistd.h>
@@ -36,11 +41,41 @@ static void env_from_property(void)
     }
 }
 
+/* W64_BIGCORES=1 (launcher option "núcleos de alto rendimiento"): keep the game thread - and
+ * the worker threads it starts, which inherit the mask - on the fastest CPU cluster(s). The lifted
+ * game logic is single-thread bound; on big.LITTLE SoCs (e.g. Dimensity 8300: 1+3 A715, 4 A510)
+ * the scheduler sometimes parks it on a little core, which shows up as stutter. */
+static void pin_big_cores(void)
+{
+    const char *e = getenv("W64_BIGCORES");
+    if (!e || atoi(e) == 0) return;
+    long fmax[64] = { 0 }, top = 0;
+    int n = 0;
+    for (; n < 64; n++) {
+        char p[128];
+        snprintf(p, sizeof p, "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", n);
+        FILE *f = fopen(p, "r");
+        if (!f) break;
+        if (fscanf(f, "%ld", &fmax[n]) != 1) fmax[n] = 0;
+        fclose(f);
+        if (fmax[n] > top) top = fmax[n];
+    }
+    if (!n || !top) return;
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    int k = 0;
+    for (int i = 0; i < n; i++) if (fmax[i] * 100 >= top * 75) { CPU_SET(i, &set); k++; }
+    if (k == n) return;                                  /* all cores alike: nothing to do */
+    int r = sched_setaffinity(0, sizeof set, &set);
+    w64_log("[android] game thread on %d of %d cores (>= 75 %% of %ld kHz): %s", k, n, top, r ? strerror(errno) : "ok");
+}
+
 static char g_exe[1100];
 static int g_rc;
 static void *game_thread(void *arg)
 {
     (void)arg;
+    pin_big_cores();
     if (w64_load(g_exe)) { w64_log("[android] cannot load %s", g_exe); g_rc = 2; return NULL; }
     g_rc = w64_run_entry();
     return NULL;
