@@ -11,6 +11,7 @@
 # el código traducido (gen/, objetos) no se guarda en la caché de Actions (los workflows de pull requests
 # de forks podrían leerla). En un repositorio privado sí se usa esa caché y las compilaciones van rápidas.
 #
+# Documentación: README.md, «Compilar con GitHub Actions».
 # Se lanza sola con cada cambio de código en main (no con cambios solo de documentación), con una
 # etiqueta v*, o a mano: pestaña Actions → «APK» → Run workflow.
 name: APK

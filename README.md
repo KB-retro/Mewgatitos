@@ -87,6 +87,21 @@ traduce el ejecutable a C (`gen/`, unas 56.000 funciones), compila todo para arm
 vez) y genera `out/Mewgenics-Android-<versión>.apk`. Para firmar con tu propia clave, define
 `MEW_KEYSTORE`, `MEW_KEYSTORE_PASSWORD`, `MEW_KEY_ALIAS` y `MEW_KEY_PASSWORD` (pásalas con `-e`).
 
+### Compilar con GitHub Actions
+
+El workflow [`APK`](.github/workflows/apk.yml) compila y firma el APK en GitHub con **tu** EXE. Necesita tres
+secretos en Settings → Secrets and variables → Actions → Repository secrets:
+
+| Secreto | Qué es |
+|---|---|
+| `MEW_EXE_URL` | Enlace de descarga de tu `Mewgenics.exe` (vale un enlace de Dropbox) |
+| `MEW_SIGN_PASSWORD` | Contraseña de la clave de firma (`android/signing/mewgatitos.jks.enc`) |
+| `MEW_ZIP_PASSWORD` | Contraseña del ZIP cifrado en el que se entrega el APK |
+
+Se lanza solo con cada cambio de código en `main`, o a mano en Actions → «APK» → «Run workflow». El APK sale
+en «Artifacts» como `Mewgenics-APK-cifrado`: un ZIP con AES-256 (ábrelo, por ejemplo, con ZArchiver). Así ni el
+APK ni el código traducido del juego quedan a la vista aunque el repositorio sea público.
+
 ## Instalar y jugar
 
 1. `adb install -r out/Mewgenics-Android-<versión>.apk`
