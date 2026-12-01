@@ -204,6 +204,8 @@ static void SDL_GL_SwapWindow_(CPU *c)
     uint64_t now = w64_now_ns();
     if (!g_t0) g_t0 = now;
     g_frames++;
+    void w64_postfx_before_swap(SDL_Window *), w64_postfx_after_swap(void);
+    w64_postfx_before_swap(w);          /* image filter pass into the window surface */
     const char *dir = getenv("W64_SHOT_DIR");
     if (dir) {
         double every = getenv("W64_SHOT_EVERY") ? atof(getenv("W64_SHOT_EVERY")) : 5.0;
@@ -236,7 +238,9 @@ static void SDL_GL_SwapWindow_(CPU *c)
     { void w64_slotstat_report(uint64_t); static uint64_t f0; if (g_frames - f0 >= 300) { w64_slotstat_report(g_frames - f0); f0 = g_frames; } }
     { void w64_apply_render_size(SDL_Window *); if ((g_frames % 60) == 1) w64_apply_render_size(w); }
     w64_input_tick(w, g_frames, (double)(now - g_t0) / 1e9);
-    RET(SDL_GL_SwapWindow(w));
+    bool ok = SDL_GL_SwapWindow(w);
+    w64_postfx_after_swap();            /* frame-rate limit */
+    RET(ok);
 }
 
 /* ------------------------------------------------------------------ opengl32 imports */

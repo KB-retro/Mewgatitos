@@ -1,0 +1,115 @@
+package ch.plum.mewgenics;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Build;
+
+import java.util.Locale;
+
+/** Launcher options: names shown to the player, stored values and what they mean for the runtime. */
+final class Opciones {
+    private Opciones() {}
+
+    static final String PREFS = "mewgenics";
+
+    // keys
+    static final String RES = "resolucion", ASPECTO = "aspecto", FPS = "fps";
+    static final String TEXTURAS = "texturas", VECTORES = "vectores", AA = "antialias";
+    static final String FILTRO = "filtro", FILTRO_FUERZA = "filtro_fuerza";
+    static final String ZONA_MUERTA = "zona_muerta", ASISTENTE = "asistente", PULSACION_LARGA = "pulsacion_larga", VIBRACION = "vibracion";
+    static final String NUCLEOS = "nucleos_rapidos", SOSTENIDO = "rendimiento_sostenido";
+    static final String CONFIGURADO = "configurado_v1";
+
+    // ----------------------------------------------------------------- choices
+    /** Render resolution by the short side of the image; 0 = automatic (max 1920 px wide), -1 = native. */
+    static final String[] RES_NOMBRES = { "Automática (máx. 1920 px de ancho)", "540p (máximo rendimiento)", "720p", "900p",
+            "1080p", "1440p", "Nativa (la más nítida, la más lenta)" };
+    static final int[] RES_VALORES = { 0, 540, 720, 900, 1080, 1440, -1 };
+
+    static final String[] ASPECTO_NOMBRES = { "Pantalla completa", "16:9", "16:10", "3:2", "4:3" };
+    static final float[] ASPECTO_VALORES = { 0f, 16f / 9f, 16f / 10f, 3f / 2f, 4f / 3f };
+
+    static final String[] FPS_NOMBRES = { "30 FPS (ahorro de batería)", "45 FPS", "60 FPS (recomendado)", "Sin límite" };
+    static final int[] FPS_VALORES = { 30, 45, 60, 0 };
+
+    /** settings.txt texture_scale_big */
+    static final String[] TEXTURAS_NOMBRES = { "Baja (0,5 · menos memoria)", "Media (0,75)", "Alta (1,0 · necesita mucha RAM)" };
+    static final String[] TEXTURAS_VALORES = { "0.5", "0.75", "1" };
+
+    /** settings.txt curve_resolution: larger = coarser vector shapes, less memory */
+    static final String[] VECTORES_NOMBRES = { "Baja (más rápido)", "Media", "Alta (bordes más suaves)" };
+    static final String[] VECTORES_VALORES = { "2.5", "1.75", "1" };
+
+    /** settings.txt antialias (MSAA of the game's own render targets) */
+    static final String[] AA_NOMBRES = { "Desactivado", "2x MSAA", "4x MSAA" };
+    static final String[] AA_VALORES = { "0", "2", "4" };
+
+    /** runtime W64_POSTFX mode */
+    static final String[] FILTRO_NOMBRES = { "Ninguno", "Nitidez (recomendado con resolución reducida)", "Suavizado de bordes (FXAA)",
+            "CRT / líneas de escaneo", "Colores vivos", "Modo nocturno (tonos cálidos)", "Nitidez + colores vivos" };
+
+    /** dead zone in millimetres: a finger that stays inside is a tap where it landed */
+    static final String[] ZONA_NOMBRES = { "Pequeña (1,5 mm)", "Normal (3 mm)", "Grande (5 mm)" };
+    static final float[] ZONA_VALORES = { 1.5f, 3f, 5f };
+
+    /** confirm assist radius in millimetres (second tap snaps onto the first) */
+    static final String[] ASISTENTE_NOMBRES = { "Desactivado", "Suave (3 mm)", "Normal (5 mm)", "Fuerte (7 mm)" };
+    static final float[] ASISTENTE_VALORES = { 0f, 3f, 5f, 7f };
+
+    // ----------------------------------------------------------------- storage
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+
+    /** First start: the recommended values for this device (an old "full resolution" choice is kept). */
+    static void asegurar(Context c) {
+        SharedPreferences p = prefs(c);
+        if (p.getBoolean(CONFIGURADO, false)) return;
+        boolean full = p.getBoolean("full_res", false);
+        aplicarRecomendados(c);
+        if (full) p.edit().putInt(RES, RES_VALORES.length - 1).apply();
+    }
+    static int get(Context c, String key) { asegurar(c); return prefs(c).getInt(key, 0); }
+    static boolean flag(Context c, String key) { asegurar(c); return prefs(c).getBoolean(key, false); }
+
+    /** MediaTek (Dimensity) and other Mali GPUs get a lighter preset than Snapdragon/Adreno. */
+    static boolean esMediaTek() {
+        String soc = "";
+        if (Build.VERSION.SDK_INT >= 31) soc = (Build.SOC_MANUFACTURER + " " + Build.SOC_MODEL);
+        soc = (soc + " " + Build.HARDWARE + " " + Build.BOARD).toLowerCase(Locale.ROOT);
+        return soc.contains("mediatek") || soc.contains("mt6") || soc.contains("mt8");
+    }
+    static String nombreSoc() {
+        if (Build.VERSION.SDK_INT >= 31 && !Build.SOC_MODEL.isEmpty() && !"unknown".equals(Build.SOC_MODEL))
+            return Build.SOC_MANUFACTURER + " " + Build.SOC_MODEL;
+        return Build.HARDWARE;
+    }
+
+    static void aplicarRecomendados(Context c) {
+        boolean mtk = esMediaTek();
+        prefs(c).edit()
+                .putInt(RES, mtk ? 3 : 0)               // 900p on Dimensity / Mali, else automatic
+                .putInt(ASPECTO, 0)
+                .putInt(FPS, 2)                         // 60
+                .putInt(TEXTURAS, 0)
+                .putInt(VECTORES, 0)
+                .putInt(AA, 0)
+                .putInt(FILTRO, mtk ? 1 : 0)            // sharpen makes up for the lower resolution
+                .putInt(FILTRO_FUERZA, 40)
+                .putInt(ZONA_MUERTA, 1)
+                .putInt(ASISTENTE, 2)
+                .putBoolean(PULSACION_LARGA, false)
+                .putBoolean(VIBRACION, false)
+                .putBoolean(NUCLEOS, mtk)
+                .putBoolean(SOSTENIDO, false)
+                .putBoolean(CONFIGURADO, true)
+                .commit();
+    }
+
+    static int clamp(int v, int n) { return v < 0 ? 0 : Math.min(v, n - 1); }
+
+    /** settings.txt values for the runtime (W64_SETTINGS) */
+    static String ajustesJuego(Context c) {
+        return "texture_scale_big=" + TEXTURAS_VALORES[clamp(get(c, TEXTURAS), TEXTURAS_VALORES.length)]
+                + ";curve_resolution=" + VECTORES_VALORES[clamp(get(c, VECTORES), VECTORES_VALORES.length)]
+                + ";antialias=" + AA_VALORES[clamp(get(c, AA), AA_VALORES.length)];
+    }
+}

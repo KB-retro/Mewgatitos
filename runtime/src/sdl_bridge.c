@@ -253,6 +253,7 @@ static SDL_Event g_q[16];
 static uint64_t g_q_at[16];
 static int g_qn;
 static SDL_Event g_pending;
+static float g_mx, g_my;
 static int g_has_pending, g_right, g_fingers, g_swallow_left_up;
 static uint64_t g_pending_ns, g_last_motion_ns, g_q_last_at;
 static void q_push_at(const SDL_Event *e, uint64_t at)
@@ -274,6 +275,53 @@ static int q_pop(SDL_Event *e)
     return 1;
 }
 
+/* Precision for tile games (launcher options, all in render-surface pixels / ms):
+ *  W64_TOUCH_SLOP_PX       dead zone: a finger that stays inside it is a tap at the touch-down
+ *                          point (motion is dropped, the release lands where the press did);
+ *                          default 2 % of the window width
+ *  W64_TOUCH_SNAP_PX       confirm assist: a tap this close to the previous tap (within
+ *                          W64_TOUCH_SNAP_MS, default 1500) lands exactly on it, so preview ->
+ *                          confirm hits the same tile; 0 = off
+ *  W64_TOUCH_LONGPRESS_MS  holding still this long = right click; 0 = off (default) */
+static float g_slop = -1, g_snap_px, g_down_x, g_down_y, g_tap_x, g_tap_y;
+static int g_snap_ms = 1500, g_long_ms, g_lock, g_snapped;
+static uint64_t g_tap_ns;
+static void touch_cfg(const SDL_Event *e)
+{
+    if (g_slop >= 0) return;
+    const char *v = getenv("W64_TOUCH_SLOP_PX");
+    if (v) g_slop = (float)atof(v);
+    else {
+        int ww = 1280, wh = 720;
+        SDL_Window *w = SDL_GetWindowFromID(e->button.windowID);
+        if (w) SDL_GetWindowSize(w, &ww, &wh);
+        g_slop = (float)ww * 0.02f;
+    }
+    if ((v = getenv("W64_TOUCH_SNAP_PX"))) g_snap_px = (float)atof(v);
+    if ((v = getenv("W64_TOUCH_SNAP_MS"))) g_snap_ms = atoi(v);
+    if ((v = getenv("W64_TOUCH_LONGPRESS_MS"))) g_long_ms = atoi(v);
+    w64_log("[touch] dead zone %.0f px, confirm assist %.0f px / %d ms, long press %d ms", g_slop, g_snap_px, g_snap_ms, g_long_ms);
+}
+static float dist2(float x0, float y0, float x1, float y1) { return (x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0); }
+static void q_motion_at(float x, float y, SDL_WindowID win, uint64_t at)
+{
+    SDL_Event m;
+    memset(&m, 0, sizeof m);
+    m.type = SDL_EVENT_MOUSE_MOTION;
+    m.motion.timestamp = SDL_GetTicksNS();
+    m.motion.windowID = win;
+    m.motion.which = 1;
+    m.motion.x = x; m.motion.y = y;
+    q_push_at(&m, at);
+}
+/* the held-back press goes out at `at` (with a hover move first when it was snapped) */
+static void release_pending(uint64_t at)
+{
+    if (g_snapped) q_motion_at(g_pending.button.x, g_pending.button.y, g_pending.button.windowID, at);
+    q_push_at(&g_pending, at);
+    g_has_pending = 0;
+}
+
 static int touch_filter_inner(SDL_Event *e);
 static int touch_filter(SDL_Event *e)      /* 1 = deliver e, 0 = swallow */
 {
@@ -291,7 +339,8 @@ static int touch_filter_inner(SDL_Event *e)
         if (g_fingers == 2 && g_has_pending) {
             SDL_Event r = g_pending;
             r.button.button = SDL_BUTTON_RIGHT;
-            g_has_pending = 0; g_right = 1; g_swallow_left_up = 1;
+            r.button.x = g_down_x; r.button.y = g_down_y;
+            g_has_pending = 0; g_right = 1; g_swallow_left_up = 1; g_lock = 0;
             w64_log("[touch] two-finger tap -> right button at %.0f,%.0f", r.button.x, r.button.y);
             q_push(&r);
         }
@@ -308,7 +357,7 @@ static int touch_filter_inner(SDL_Event *e)
             r.button.which = SDL_TOUCH_MOUSEID;
             r.button.button = SDL_BUTTON_RIGHT;
             r.button.clicks = 1;
-            SDL_GetMouseState(&r.button.x, &r.button.y);
+            r.button.x = g_mx; r.button.y = g_my;
             g_right = 0;
             w64_log("[touch] right button up");
             q_push(&r);
@@ -317,17 +366,31 @@ static int touch_filter_inner(SDL_Event *e)
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         if (e->button.which == SDL_TOUCH_MOUSEID && e->button.button == SDL_BUTTON_LEFT) {
             if (g_right) return 0;
-            g_pending = *e; g_has_pending = 1; g_pending_ns = SDL_GetTicksNS();
+            touch_cfg(e);
+            uint64_t now = SDL_GetTicksNS();
+            g_down_x = e->button.x; g_down_y = e->button.y;
+            g_snapped = 0;
+            if (g_snap_px > 0 && g_tap_ns && now - g_tap_ns < (uint64_t)g_snap_ms * 1000000ull &&
+                dist2(e->button.x, e->button.y, g_tap_x, g_tap_y) <= g_snap_px * g_snap_px) {
+                e->button.x = g_tap_x; e->button.y = g_tap_y; g_snapped = 1;
+            }
+            g_pending = *e; g_has_pending = 1; g_pending_ns = now; g_lock = 1;
             return 0;
         }
         return 1;
     case SDL_EVENT_MOUSE_BUTTON_UP:
         if (e->button.which == SDL_TOUCH_MOUSEID && e->button.button == SDL_BUTTON_LEFT) {
-            if (g_swallow_left_up) { g_swallow_left_up = 0; return 0; }
+            if (g_swallow_left_up) { g_swallow_left_up = 0; g_lock = 0; return 0; }
             uint64_t now = SDL_GetTicksNS();
+            if (g_lock) {
+                /* a tap (finger never left the dead zone): release where the press was */
+                e->button.x = g_pending.button.x; e->button.y = g_pending.button.y;
+                g_tap_x = e->button.x; g_tap_y = e->button.y; g_tap_ns = now;
+                g_lock = 0;
+            }
             if (g_has_pending) {
                 uint64_t at = g_last_motion_ns + HOVER_NS > now ? g_last_motion_ns + HOVER_NS : now;
-                q_push_at(&g_pending, at); g_has_pending = 0;
+                release_pending(at);
                 q_push_at(e, at + PRESS_NS);
                 return 0;
             }
@@ -337,24 +400,20 @@ static int touch_filter_inner(SDL_Event *e)
     case SDL_EVENT_MOUSE_MOTION:
         if (e->motion.which == SDL_TOUCH_MOUSEID) {
             g_last_motion_ns = SDL_GetTicksNS();
-            if (g_has_pending) {
-                /* finger moving while its press is still held back: a drag. Release the press
-                 * first (at the touch-down point) once it moved clearly away, so the game sees
-                 * press -> motion -> release like a mouse drag; small jitter stays queued. */
-                int ww = 1280, wh = 720;
-                SDL_Window *w = SDL_GetWindowFromID(e->motion.windowID);
-                if (w) SDL_GetWindowSize(w, &ww, &wh);
-                float dx = e->motion.x - g_pending.button.x, dy = e->motion.y - g_pending.button.y;
-                float lim = (float)ww * 0.02f;
-                if (dx * dx + dy * dy > lim * lim) {
-                    /* the press goes out now, the first drag motion one frame later: the game
-                     * picks up what is under the pointer in the frame of the press */
+            if (g_lock) {
+                if (g_slop < 0) touch_cfg(e);
+                /* finger still inside the dead zone around the touch-down point: jitter, dropped */
+                if (dist2(e->motion.x, e->motion.y, g_down_x, g_down_y) <= g_slop * g_slop) return 0;
+                g_lock = 0;                     /* left it: a drag from here on */
+                if (g_has_pending) {
+                    /* the press goes out now at the touch-down point (never snapped: a drag
+                     * starts where the finger landed), the first drag motion one frame later */
                     uint64_t now = SDL_GetTicksNS();
-                    q_push_at(&g_pending, now); g_has_pending = 0;
+                    g_pending.button.x = g_down_x; g_pending.button.y = g_down_y; g_snapped = 0;
+                    release_pending(now);
                     q_push_at(e, now + 4000000ull);
                     return 0;
                 }
-                return 0;                       /* jitter before the press: drop */
             }
         }
         if (g_qn) { q_push(e); return 0; }      /* keep motion behind queued presses */
@@ -374,7 +433,6 @@ uint64_t w64_frame_count(void);
  * are held back and reordered above). The game also polls SDL_GetMouseState, so it gets the
  * position and buttons of the mouse events it was actually given. */
 static int g_mtrack;
-static float g_mx, g_my;
 static SDL_MouseButtonFlags g_mbtn;
 static void track_mouse(const SDL_Event *e)
 {
@@ -404,10 +462,23 @@ static void SDL_PollEvent_(CPU *c)
 #endif
     }
     bool r = false;
+    uint64_t held = g_has_pending ? SDL_GetTicksNS() - g_pending_ns : 0;
     if (q_pop(e)) r = true;
-    else if (g_has_pending && SDL_GetTicksNS() - g_pending_ns > (uint64_t)TAP_MS * 1000000ull) {
-        *e = g_pending; g_has_pending = 0; r = true;      /* finger held: a press (drag) after TAP_MS */
-        if (e->button.which == SDL_TOUCH_MOUSEID) e->button.which = 1;
+    else if (g_has_pending && g_long_ms > 0 && held > (uint64_t)g_long_ms * 1000000ull) {
+        /* held still: right click at the touch-down point, the finger's release is swallowed */
+        SDL_Event rc = g_pending;
+        rc.button.button = SDL_BUTTON_RIGHT; rc.button.x = g_down_x; rc.button.y = g_down_y;
+        g_has_pending = 0; g_lock = 0; g_swallow_left_up = 1;
+        uint64_t now = SDL_GetTicksNS();
+        q_motion_at(g_down_x, g_down_y, rc.button.windowID, now);
+        q_push_at(&rc, now);
+        rc.type = SDL_EVENT_MOUSE_BUTTON_UP; rc.button.down = false;
+        q_push_at(&rc, now + PRESS_NS);
+        w64_log("[touch] long press -> right click at %.0f,%.0f", g_down_x, g_down_y);
+        r = q_pop(e);
+    } else if (g_has_pending && g_long_ms <= 0 && held > (uint64_t)TAP_MS * 1000000ull) {
+        release_pending(SDL_GetTicksNS());                /* finger held: a press (drag) after TAP_MS */
+        r = q_pop(e);
     } else {
         while (SDL_PollEvent(e)) {
             if (!g_touch || touch_filter(e)) { r = true; break; }

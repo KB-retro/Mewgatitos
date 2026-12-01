@@ -176,31 +176,57 @@ static int lowmem(void)
     return e && atoi(e) != 0;
 #endif
 }
-static void settings_defaults(const char *path)
+/* W64_SETTINGS="key=value;key=value" (the launcher's graphics options) replaces or adds to the
+ * low-memory values below. */
+#define MAX_SET 24
+static char g_set_k[MAX_SET][48], g_set_v[MAX_SET][48];
+static int g_nset = -1;
+static void settings_load(void)
 {
-    /* values forced on every start; none of them is in the game's settings menu */
-    static const char *keys[][2] = {
+    if (g_nset >= 0) return;
+    static const char *base[][2] = {
         { "texture_scale_big", "0.5" }, { "curve_resolution", "2.5" }, { "soundeffect_cache_size_mb", "64" },
         { "antialias", "0" }, { NULL, NULL }
     };
+    g_nset = 0;
+    for (int k = 0; base[k][0]; k++) {
+        snprintf(g_set_k[g_nset], 48, "%s", base[k][0]); snprintf(g_set_v[g_nset], 48, "%s", base[k][1]); g_nset++;
+    }
+    const char *e = getenv("W64_SETTINGS");
+    char tmp[1024];
+    snprintf(tmp, sizeof tmp, "%s", e ? e : "");
+    char *save = NULL;
+    for (char *t = strtok_r(tmp, ";", &save); t; t = strtok_r(NULL, ";", &save)) {
+        char *eq = strchr(t, '=');
+        if (!eq || eq == t || strchr(t, ' ') || strchr(eq + 1, '\n')) continue;
+        *eq = 0;
+        int k;
+        for (k = 0; k < g_nset; k++) if (!strcmp(g_set_k[k], t)) break;
+        if (k == g_nset) { if (g_nset >= MAX_SET) continue; g_nset++; snprintf(g_set_k[k], 48, "%s", t); }
+        snprintf(g_set_v[k], 48, "%s", eq + 1);
+    }
+}
+static void settings_defaults(const char *path)
+{
+    settings_load();
     static char buf[65536], out[66000];
     FILE *f = fopen(path, "rb");
     size_t n = 0, o = 0;
     if (f) { n = fread(buf, 1, sizeof buf - 1, f); fclose(f); }
     buf[n] = 0;
-    int done[8] = { 0 }, changed = 0;
+    int done[MAX_SET] = { 0 }, changed = 0;
     const char *eol = strstr(buf, "\r\n") ? "\r\n" : "\n";
     for (char *line = buf; *line; ) {
         char *e = strchr(line, '\n');
         size_t len = e ? (size_t)(e - line + 1) : strlen(line);
         int k;
-        for (k = 0; keys[k][0]; k++) {
-            size_t kl = strlen(keys[k][0]);
-            if (!strncmp(line, keys[k][0], kl) && line[kl] == ' ') break;
+        for (k = 0; k < g_nset; k++) {
+            size_t kl = strlen(g_set_k[k]);
+            if (!strncmp(line, g_set_k[k], kl) && line[kl] == ' ') break;
         }
-        if (keys[k][0]) {
+        if (k < g_nset) {
             char want[128];
-            snprintf(want, sizeof want, "%s %s%s", keys[k][0], keys[k][1], eol);
+            snprintf(want, sizeof want, "%s %s%s", g_set_k[k], g_set_v[k], eol);
             if (strncmp(line, want, len) || strlen(want) != len) changed = 1;
             o += (size_t)snprintf(out + o, sizeof out - o, "%s", want);
             done[k] = 1;
@@ -208,15 +234,15 @@ static void settings_defaults(const char *path)
         line += len;
     }
     if (o && out[o - 1] != '\n') o += (size_t)snprintf(out + o, sizeof out - o, "%s", eol);
-    for (int k = 0; keys[k][0]; k++)
-        if (!done[k]) { o += (size_t)snprintf(out + o, sizeof out - o, "%s %s%s", keys[k][0], keys[k][1], eol); changed = 1; }
+    for (int k = 0; k < g_nset; k++)
+        if (!done[k]) { o += (size_t)snprintf(out + o, sizeof out - o, "%s %s%s", g_set_k[k], g_set_v[k], eol); changed = 1; }
     if (!changed) return;
     mkdirs_for(path);
     f = fopen(path, "wb");
     if (!f) return;
     fwrite(out, 1, o, f);
     fclose(f);
-    w64_log("[lowmem] %s: texture_scale_big 0.5, curve_resolution 2.5, soundeffect_cache 64 MB, antialias 0", path);
+    for (int k = 0; k < g_nset; k++) w64_log("[settings] %s: %s %s", path, g_set_k[k], g_set_v[k]);
 }
 
 static uint64_t open_file(const char *path, uint32_t access, uint32_t disp, uint32_t flags)

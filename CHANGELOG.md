@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 (Mewgatitos) — 2026-11-30
+- Lanzador en español con opciones: resolución de renderizado, relación de aspecto (16:9, 16:10, 3:2, 4:3),
+  límite de FPS, calidad de texturas / formas vectoriales / antialiasing, filtros de imagen (nitidez, FXAA,
+  CRT, colores vivos, modo nocturno), controles táctiles y rendimiento. Valores recomendados por dispositivo
+  (perfil MediaTek Dimensity).
+- Táctil más preciso: zona muerta en milímetros, el «soltar» cae donde el «pulsar», asistente de
+  confirmación para la segunda pulsación en combate, pulsación larga = clic derecho (opcional), vibración.
+- Runtime: filtros de imagen en una pasada final (`W64_POSTFX`), limitador de FPS (`W64_FPS_LIMIT`) y la
+  pantalla pide esa frecuencia, ajustes del juego desde el lanzador (`W64_SETTINGS`), hilo del juego en los
+  núcleos rápidos (`W64_BIGCORES`).
+- README en español.
+
 ## 0.2.2 — 2026-11-24
 - DXT texture atlases are decoded to RGBA8 on every OpenGL ES driver. Drivers that expose S3TC
   (Adreno 840, Galaxy Z Fold8) showed battles without floor and with broken scenery, because the

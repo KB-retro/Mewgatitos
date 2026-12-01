@@ -101,7 +101,7 @@ final class GameImporter {
                 if (d.name.equalsIgnoreCase("resources.gpak") && gpak == null) gpak = d;
             }
             if (exe == null || gpak == null)
-                return new Result(false, "In diesem Ordner fehlen Mewgenics.exe und/oder resources.gpak. Wähle den Mewgenics-Ordner deiner Steam-Installation.");
+                return new Result(false, "En esta carpeta faltan Mewgenics.exe y/o resources.gpak. Elige la carpeta de Mewgenics de tu instalación de Steam.");
             total = exe.size + gpak.size;
             long need = 0;
             for (Doc d : new Doc[] { exe, gpak }) {
@@ -109,10 +109,10 @@ final class GameImporter {
                 if (!(f.isFile() && f.length() == d.size)) need += d.size;
             }
             if (need > freeBytes(dest) - (300L << 20))
-                return new Result(false, String.format(Locale.ROOT, "Zu wenig freier Speicher: %.1f GB nötig, %.1f GB frei.", need / 1e9, freeBytes(dest) / 1e9));
+                return new Result(false, String.format(Locale.ROOT, "No hay espacio suficiente: se necesitan %.1f GB y hay %.1f GB libres.", need / 1e9, freeBytes(dest) / 1e9));
             t0 = System.nanoTime(); done = 0;
             for (Doc d : new Doc[] { exe, gpak }) {          // exe first: a wrong build stops early
-                if (cancelled) return new Result(false, "Import abgebrochen.");
+                if (cancelled) return new Result(false, "Importación cancelada.");
                 File out = new File(dest, canonical(d.name));
                 if (out.isFile() && out.length() == d.size) { done += d.size; tick(d.name); }
                 else try (InputStream in = cr.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, d.id))) {
@@ -122,14 +122,14 @@ final class GameImporter {
                     String h = sha256(out);
                     if (!h.equals(EXE_SHA256)) {
                         out.delete();
-                        return new Result(false, "Diese Mewgenics.exe stammt aus einer anderen Spielversion (SHA-256 " + h.substring(0, 12)
-                                + "…). Der Port wurde aus der Version " + EXE_SHA256.substring(0, 12) + "… übersetzt.");
+                        return new Result(false, "Este Mewgenics.exe es de otra versión del juego (SHA-256 " + h.substring(0, 12)
+                                + "…). El port se hizo a partir de la versión " + EXE_SHA256.substring(0, 12) + "….");
                     }
                 }
             }
-            return new Result(true, String.format(Locale.ROOT, "Import fertig: %.2f GB.", total / 1e9));
+            return new Result(true, String.format(Locale.ROOT, "Importación completada: %.2f GB.", total / 1e9));
         } catch (Exception e) {
-            return new Result(false, "Import fehlgeschlagen: " + e.getMessage());
+            return new Result(false, "La importación falló: " + e.getMessage());
         }
     }
 
@@ -143,11 +143,11 @@ final class GameImporter {
         try (OutputStream o = new FileOutputStream(part)) {
             int k;
             while ((k = in.read(buf)) > 0) {
-                if (cancelled) throw new IOException("abgebrochen");
+                if (cancelled) throw new IOException("cancelado");
                 o.write(buf, 0, k); done += k; tick(rel);
             }
         }
-        if (!part.renameTo(out)) { out.delete(); if (!part.renameTo(out)) throw new IOException("kann nicht schreiben: " + out); }
+        if (!part.renameTo(out)) { out.delete(); if (!part.renameTo(out)) throw new IOException("no se puede escribir: " + out); }
     }
 
     private void tick(String rel) {

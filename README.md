@@ -1,117 +1,159 @@
-# Mewgenics – Android port (build it yourself)
+# Mewgatitos – Mewgenics para Android (compílalo tú mismo)
 
-An Android (arm64) port of the PC version of **Mewgenics**, made by statically recompiling the
-Steam build's `Mewgenics.exe` (x86-64, Win64): the machine code is translated to C ahead of time
-and compiled natively with the Android NDK. It runs on its own small Win64 runtime with SDL3 and
-OpenGL ES — no emulator, no Wine, no Box64.
+Port para Android (arm64) de la versión de PC de **Mewgenics**, hecho mediante **recompilación estática**
+del `Mewgenics.exe` de Steam (x86-64, Win64): el código máquina se traduce a C por adelantado y se
+compila de forma nativa con el NDK de Android. Funciona sobre un pequeño runtime Win64 propio con SDL3 y
+OpenGL ES — sin emulador, sin Wine, sin Box64.
 
-**There is no prebuilt APK here and nothing from the game.** You build the APK yourself from
-**your own** Steam copy: the build translates your `Mewgenics.exe` on your machine. This repository
-only holds tools, the runtime and per-build lift settings (no game code). The app reads the game
-data (`resources.gpak`) from your copy on the device. The APK you build contains code recompiled
-from your EXE, so it is for you, not for sharing. Mewgenics is © Glaiel Games / Edmund McMillen and
-Tyler Glaiel; this project is not affiliated with or endorsed by them.
+**Aquí no hay APK precompilado ni nada del juego.** El APK lo compilas tú a partir de **tu propia** copia
+de Steam: la compilación traduce tu `Mewgenics.exe` en tu máquina. Este repositorio solo contiene
+herramientas, el runtime y ajustes de traducción (nada de código del juego). La app lee los datos del juego
+(`resources.gpak`) de tu copia en el dispositivo. El APK que compiles contiene código recompilado de tu EXE,
+así que es para ti, no para compartir. Mewgenics es © Glaiel Games / Edmund McMillen y Tyler Glaiel; este
+proyecto no está afiliado ni respaldado por ellos.
 
-*Deutsche Version: [README.de.md](README.de.md)*
+*English: [README.en.md](README.en.md) · Deutsch: [README.de.md](README.de.md) (versiones originales, sin las novedades de Mewgatitos)*
 
-## Screenshots
+## Novedades de Mewgatitos
+
+Este proyecto parte del port original y añade:
+
+- **Lanzador en español** con opciones de configuración, guardadas en el dispositivo:
+  - **Pantalla**: resolución de renderizado (automática, 540p, 720p, 900p, 1080p, 1440p o nativa),
+    **relación de aspecto** (pantalla completa, 16:9, 16:10, 3:2 o **4:3** con bandas negras) y
+    **límite de FPS** (30, 45, 60 o sin límite; la pantalla baja a esa frecuencia para ahorrar batería).
+  - **Gráficos**: calidad de texturas, calidad de formas vectoriales y antialiasing del juego.
+  - **Filtros de imagen**: nitidez adaptativa, suavizado FXAA, CRT / líneas de escaneo, colores vivos,
+    modo nocturno y nitidez + colores vivos, con intensidad ajustable.
+  - **Controles táctiles**: zona muerta, asistente de confirmación, mantener pulsado = clic derecho y
+    vibración al tocar.
+  - **Rendimiento**: usar solo los núcleos rápidos y modo de rendimiento sostenido.
+  - Botón «Restaurar valores recomendados», con un perfil propio para **MediaTek Dimensity** (por ejemplo,
+    el Dimensity 8300): 900p, 60 FPS, filtro de nitidez y núcleos rápidos.
+- **Táctil más preciso para combates por casillas**:
+  - Un toque cuenta exactamente donde pusiste el dedo: el temblor dentro de la zona muerta se ignora y
+    el «soltar» cae en el mismo punto que el «pulsar».
+  - El **asistente de confirmación** hace que el segundo toque (confirmar movimiento) caiga en la misma
+    casilla que el primero (vista previa) si está cerca, para no marcar la casilla de al lado.
+  - Un arrastre siempre empieza donde tocó el dedo.
+
+## Capturas
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/battle-fold8.jpg" alt="Battle with move preview on a Galaxy Z Fold8, 120 fps"><br><sub>Battle with move preview on a Galaxy Z Fold8 (German UI), 120 fps</sub></td>
-    <td width="50%"><img src="docs/images/battle-alley.jpg" alt="Battle in The Alley"><br><sub>Battle in The Alley (Galaxy Tab S8 Ultra)</sub></td>
+    <td width="50%"><img src="docs/images/battle-fold8.jpg" alt="Combate con vista previa del movimiento en un Galaxy Z Fold8, 120 fps"><br><sub>Combate con vista previa del movimiento en un Galaxy Z Fold8 (interfaz en alemán), 120 fps</sub></td>
+    <td width="50%"><img src="docs/images/battle-alley.jpg" alt="Combate en The Alley"><br><sub>Combate en The Alley (Galaxy Tab S8 Ultra)</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/house.jpg" alt="The house: breeding, End Day, adventure box"><br><sub>The house: breeding, End Day, the adventure box</sub></td>
-    <td width="50%"><img src="docs/images/map-alley.jpg" alt="Adventure map"><br><sub>Adventure map</sub></td>
+    <td width="50%"><img src="docs/images/house.jpg" alt="La casa: crianza, terminar el día, la caja de aventura"><br><sub>La casa: crianza, terminar el día, la caja de aventura</sub></td>
+    <td width="50%"><img src="docs/images/map-alley.jpg" alt="Mapa de aventura"><br><sub>Mapa de aventura</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/collars.jpg" alt="Equipping class collars by dragging"><br><sub>Class collars, equipped by dragging with a finger</sub></td>
-    <td width="50%"><img src="docs/images/main-menu.jpg" alt="Main menu"><br><sub>Main menu</sub></td>
+    <td width="50%"><img src="docs/images/collars.jpg" alt="Equipar collares de clase arrastrando"><br><sub>Collares de clase, equipados arrastrando con el dedo</sub></td>
+    <td width="50%"><img src="docs/images/main-menu.jpg" alt="Menú principal"><br><sub>Menú principal</sub></td>
   </tr>
 </table>
 
-## Status
+## Estado
 
-Playable. Verified on device: boot, menus, saves, the tutorial battle, map events, inventory,
-boss fight, the house (breeding, End Day / night / next day, kittens), adventures with class
-collars and equipment, suspend/resume, "Save and Quit". Details and evidence: [`port/RECOMP_STATUS.md`](port/RECOMP_STATUS.md).
+Jugable. Verificado en dispositivo: arranque, menús, partidas guardadas, el combate tutorial, eventos del
+mapa, inventario, combate contra jefe, la casa (crianza, terminar el día / noche / día siguiente, gatitos),
+aventuras con collares de clase y equipo, suspender/reanudar, «Guardar y salir». Detalles y pruebas:
+[`port/RECOMP_STATUS.md`](port/RECOMP_STATUS.md).
 
-| Device | GPU | Result |
+| Dispositivo | GPU | Resultado |
 |---|---|---|
 | Galaxy Tab S8 Ultra (Android 16) | Adreno 730 | 60–120 fps |
 | Galaxy Z Fold8 (Android 17) | Adreno 840 | 120 fps |
 
-Requirements: arm64 Android 10+, OpenGL ES 3.1, ~8 GB RAM or more (the game uses ~3.5 GB with the
-built-in low-memory profile), ~6 GB free storage for the game data.
+Requisitos: Android 10 o superior en arm64, OpenGL ES 3.1, unos 8 GB de RAM o más (el juego usa unos 3,5 GB
+con el perfil de poca memoria integrado) y unos 6 GB libres para los datos del juego.
 
-## Build
+## Compilar
 
-You need the Steam build this port was made for: `Mewgenics.exe` **1.1.21239**, SHA-256
+Necesitas la versión de Steam para la que se hizo este port: `Mewgenics.exe` **1.1.21239**, SHA-256
 `4127cd6a792ae528bca6f65a8873dd61789591937d87656c2b586a5e30eb77ea`
-(other builds will not work without re-doing the per-build fixes). Docker and ~20 GB of disk.
+(otras versiones no funcionarán sin rehacer los ajustes específicos de cada versión). Docker y unos 20 GB de disco.
 
 ```sh
-git clone <this repository> mewgenics-android && cd mewgenics-android
-docker build -t mewgenics-build docker/                     # toolchain + Android SDK/NDK
-docker run --rm -v "$PWD":/w -v "/path/to/steamapps/common/Mewgenics":/game:ro \
+git clone <este repositorio> mewgatitos && cd mewgatitos
+docker build -t mewgenics-build docker/                     # herramientas + SDK/NDK de Android
+docker run --rm -v "$PWD":/w -v "/ruta/a/steamapps/common/Mewgenics":/game:ro \
   mewgenics-build tools/build.sh /game/Mewgenics.exe
 ```
 
-`tools/build.sh` fetches the pinned third-party sources (`tools/fetch_deps.sh`), catalogues and lifts
-the executable to C (`gen/`, ~56,000 functions), compiles everything for arm64 (30–60 minutes the
-first time) and writes `out/Mewgenics-Android-<version>.apk`. To sign with your own key set
-`MEW_KEYSTORE`, `MEW_KEYSTORE_PASSWORD`, `MEW_KEY_ALIAS`, `MEW_KEY_PASSWORD` (pass them with `-e`).
+`tools/build.sh` descarga las fuentes de terceros con versión fijada (`tools/fetch_deps.sh`), cataloga y
+traduce el ejecutable a C (`gen/`, unas 56.000 funciones), compila todo para arm64 (30–60 minutos la primera
+vez) y genera `out/Mewgenics-Android-<versión>.apk`. Para firmar con tu propia clave, define
+`MEW_KEYSTORE`, `MEW_KEYSTORE_PASSWORD`, `MEW_KEY_ALIAS` y `MEW_KEY_PASSWORD` (pásalas con `-e`).
 
-## Install and play
+## Instalar y jugar
 
-1. `adb install -r out/Mewgenics-Android-<version>.apk`
-2. Put `Mewgenics.exe` and `resources.gpak` (5.1 GB) from your Steam folder on the device — either
-   in the launcher with "Spieldaten importieren" (pick the Mewgenics folder), or copy both files to
-   `Android/data/ch.plum.mewgenics/files/game/` or `Android/obb/ch.plum.mewgenics/`.
-3. Start "Mewgenics", tap "Spielen". The first start builds the texture atlases (~30 s).
+1. `adb install -r out/Mewgenics-Android-<versión>.apk`
+2. Pon `Mewgenics.exe` y `resources.gpak` (5,1 GB) de tu carpeta de Steam en el dispositivo: o bien en el
+   lanzador con «Importar datos del juego» (elige la carpeta de Mewgenics), o copiando los dos archivos a
+   `Android/data/ch.plum.mewgenics/files/game/` o a `Android/obb/ch.plum.mewgenics/`.
+3. Abre «Mewgenics», ajusta las opciones si quieres y pulsa «Jugar». El primer arranque genera los atlas de
+   texturas (unos 30 s).
 
-Touch controls: tap = click (on a battle tile the first tap previews the move, the second confirms —
-the game's own hover-then-click), drag with one finger = drag (cats into the house, items),
-two-finger tap = right click, Android back = Escape (pause menu).
+**Controles táctiles**: toque = clic (en una casilla de combate, el primer toque muestra el camino y el
+segundo lo confirma, como el «pasar el ratón y luego hacer clic» del juego), arrastrar con un dedo =
+arrastrar (gatos a la casa, objetos), toque con dos dedos = clic derecho, botón Atrás de Android = Escape
+(menú de pausa). Opcional: mantener pulsado = clic derecho.
 
-The game renders at up to 1920 px width and is scaled to the screen; the launcher option
-"Volle Bildschirmauflösung" renders at full resolution (sharper, slower). On Android a low-memory
-profile is forced in `settings.txt` (`texture_scale_big 0.5`, `curve_resolution 2.5`, smaller sound
-cache, no MSAA), because some vendors kill foreground apps above ~4 GB of anonymous memory.
-Saves live in `Android/data/ch.plum.mewgenics/files/user/`.
+Con la resolución automática, el juego se renderiza a un máximo de 1920 px de ancho y se escala a la
+pantalla. En Android se fuerza un perfil de poca memoria en `settings.txt` (calidad de texturas y de formas
+vectoriales del lanzador, caché de sonido más pequeña, sin MSAA salvo que lo actives), porque algunos
+fabricantes cierran las apps en primer plano que pasan de unos 4 GB de memoria anónima.
+Las partidas se guardan en `Android/data/ch.plum.mewgenics/files/user/`.
 
-## How it works
+### Consejos para MediaTek Dimensity (p. ej. 8300) y GPUs Mali
 
-- **Lift**: [pcrecomp](https://github.com/sp00nznet/pcrecomp)'s `generate64` (pinned, plus
-  [`tools/patches/pcrecomp-mewgenics.patch`](tools/patches/pcrecomp-mewgenics.patch)) turns every
-  function into C; `tools/directcalls.py` and `tools/shadowcpu.py` make direct calls and keep the
-  register file in locals for speed.
-- **Runtime** (`runtime/src`): PE loader at the preferred base, TEB/PEB/TLS, the kernel32 surface
-  the CRT and game use, Win32 GUI stubs, Steam API stubs (there is no Steam on Android),
-  Win64-varargs printf, host replacements for the hottest library code (miniz, stb_dxt).
-- **SDL**: the game links SDL 3.2.12 statically *with dynapi*; the runtime answers
-  `SDL_DYNAPI_entry` and fills its jump table with thunks to the real SDL3 on Android.
-- **OpenGL → GLES**: 3,293 generated GL thunks (Khronos `gl.xml`); GLSL 150 shaders are translated to
-  ESSL 3.10 at run time with glslang + SPIRV-Cross; DXT textures are decoded to RGBA8; blit, cap and
-  format differences are handled in `gl_es.c`.
-- **Android app** (`android/`): launcher (data import, options) + an SDL activity; touch → mouse
-  mapping with right click and drag support lives in `runtime/src/sdl_bridge.c`.
+- Usa «Restaurar valores recomendados»: 900p, 60 FPS, nitidez al 40 % y núcleos rápidos.
+- Si se calienta o va a tirones: baja a 720p, activa el «Modo de rendimiento sostenido» o limita a 45 FPS.
+- Deja las texturas en «Baja» si el teléfono tiene 8 GB de RAM.
 
-Repository layout: `runtime/` Win64 runtime · `tools/` catalog, lift passes, generators, build
-scripts · `config/` per-build lift settings · `host/` Linux debug host · `android/` the app ·
-`docker/` build image · `port/RECOMP_STATUS.md` status/evidence · `AGENTS.md` developer notes.
+## Cómo funciona
 
-## Development
+- **Traducción**: `generate64` de [pcrecomp](https://github.com/sp00nznet/pcrecomp) (versión fijada, más
+  [`tools/patches/pcrecomp-mewgenics.patch`](tools/patches/pcrecomp-mewgenics.patch)) convierte cada función
+  en C; `tools/directcalls.py` y `tools/shadowcpu.py` generan llamadas directas y mantienen los registros en
+  variables locales para ganar velocidad.
+- **Runtime** (`runtime/src`): cargador PE en la base preferida, TEB/PEB/TLS, la parte de kernel32 que usan
+  el CRT y el juego, stubs de la interfaz Win32, stubs de la API de Steam (no hay Steam en Android), printf
+  con argumentos variables de Win64 y sustitutos nativos del código de biblioteca más usado (miniz, stb_dxt).
+- **SDL**: el juego enlaza SDL 3.2.12 de forma estática *con dynapi*; el runtime responde a
+  `SDL_DYNAPI_entry` y llena su tabla de saltos con thunks hacia el SDL3 real de Android.
+- **OpenGL → GLES**: 3.293 thunks de GL generados (`gl.xml` de Khronos); los shaders GLSL 150 se traducen a
+  ESSL 3.10 en tiempo de ejecución con glslang + SPIRV-Cross; las texturas DXT se decodifican a RGBA8; las
+  diferencias de blit, capacidades y formatos se resuelven en `gl_es.c`.
+- **Filtros** (`runtime/src/postfx.c`): con un filtro activo, el framebuffer por defecto del juego se
+  redirige a uno fuera de pantalla y al final de cada fotograma una pasada a pantalla completa lo dibuja con
+  el shader del filtro. El límite de FPS se aplica en el intercambio de buffers.
+- **Táctil** (`runtime/src/sdl_bridge.c`): toque → ratón, con zona muerta, asistente de confirmación,
+  clic derecho con dos dedos o pulsación larga y arrastres.
+- **App Android** (`android/`): lanzador (importar datos, opciones) y una actividad SDL que aplica la
+  relación de aspecto y la resolución.
 
-A Linux debug host (Xvfb + Mesa, desktop GL or GLES) runs the same runtime and lifted code:
-`tools/build_host_deps.sh`, `tools/build_stale.sh`, `tools/hostlink.sh`, then
-`GAME_DIR=/path/to/Mewgenics tools/hostrun.sh <name> <seconds>`. Debug switches (`W64_*`
-environment variables: tracing, GL error checks, profiler, scripted input, frame capture) and the
-device workflow are described in [`AGENTS.md`](AGENTS.md).
+Estructura del repositorio: `runtime/` runtime Win64 · `tools/` catálogo, pasadas de traducción,
+generadores y scripts de compilación · `config/` ajustes por versión · `host/` host de depuración para
+Linux · `android/` la app · `docker/` imagen de compilación · `port/RECOMP_STATUS.md` estado/pruebas ·
+`AGENTS.md` notas para desarrolladores.
 
-## License
+## Desarrollo
 
-The code in this repository is MIT licensed (see [`LICENSE`](LICENSE)). Third-party components and
-their licenses: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). The game, its code and its data
-are not covered and remain the property of their owners.
+Un host de depuración para Linux (Xvfb + Mesa, GL de escritorio o GLES) ejecuta el mismo runtime y el mismo
+código traducido: `tools/build_host_deps.sh`, `tools/build_stale.sh`, `tools/hostlink.sh` y después
+`GAME_DIR=/ruta/a/Mewgenics tools/hostrun.sh <nombre> <segundos>`. Los interruptores de depuración (variables
+de entorno `W64_*`: trazas, comprobación de errores de GL, perfilador, entrada por script, captura de
+fotogramas) y el flujo de trabajo con dispositivos están en [`AGENTS.md`](AGENTS.md).
+
+Variables nuevas de Mewgatitos (las pone el lanzador; también sirven en el host):
+`W64_POSTFX=<modo>[:<intensidad>]`, `W64_FPS_LIMIT`, `W64_SETTINGS="clave=valor;…"`, `W64_TOUCH_SLOP_PX`,
+`W64_TOUCH_SNAP_PX`, `W64_TOUCH_SNAP_MS`, `W64_TOUCH_LONGPRESS_MS`, `W64_BIGCORES=1`.
+
+## Licencia
+
+El código de este repositorio tiene licencia MIT (ver [`LICENSE`](LICENSE)); se conserva el aviso de copyright
+del autor original. Componentes de terceros y sus licencias: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+El juego, su código y sus datos no están cubiertos y siguen siendo propiedad de sus dueños.

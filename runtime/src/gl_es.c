@@ -84,6 +84,8 @@ static void es_glDrawBuffer(CPU *c)
     HOST(p, "glDrawBuffers", void (*)(int32_t, const uint32_t *));
     uint32_t m = AU(0);
     if (m == 0x0404 /* GL_FRONT */ || m == 0x0408 /* FRONT_AND_BACK */) m = 0x0405;   /* GL_BACK */
+    void w64_postfx_drawbuffer(uint32_t *);
+    w64_postfx_drawbuffer(&m);          /* GL_BACK on the filter framebuffer -> COLOR_ATTACHMENT0 */
     p(1, &m);
     RETV();
 }
@@ -295,7 +297,9 @@ static void es_glBlitFramebuffer(CPU *c)
     int32_t drawfb = 0, readfb = 0;
     gi(0x8CA6 /* DRAW_FRAMEBUFFER_BINDING */, &drawfb);
     gi(0x8CAA /* READ_FRAMEBUFFER_BINDING */, &readfb);
-    if (drawfb == 0 || readfb == 0) mask &= 0x4000;          /* default framebuffer: colour only */
+    int w64_postfx_fbo(void);
+    int pfb = w64_postfx_fbo();
+    if (drawfb == 0 || readfb == 0 || (pfb && (drawfb == pfb || readfb == pfb))) mask &= 0x4000;          /* default framebuffer: colour only */
     if (filter == 0x2601 && (mask & 0x500)) filter = 0x2600; /* LINEAR not allowed for depth/stencil */
     ge();
     p(AI(0), AI(1), AI(2), AI(3), AI(4), AI(5), AI(6), AI(7), mask, filter);
