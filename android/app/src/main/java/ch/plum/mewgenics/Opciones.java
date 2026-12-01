@@ -40,7 +40,7 @@ final class Opciones {
             "1080p", "1440p", "Nativa (la más nítida, la más lenta)" };
     static final int[] RES_VALORES = { 0, 540, 720, 900, 1080, 1440, -1 };
 
-    static final String[] ASPECTO_NOMBRES = { "Pantalla completa (forma nativa, sin bandas)", "16:9", "16:10", "3:2", "4:3" };
+    static final String[] ASPECTO_NOMBRES = { "Automática: se adapta a tu pantalla (recomendada)", "Forzar 16:9", "Forzar 16:10", "Forzar 3:2", "Forzar 4:3" };
     static final String AJUSTE = "ajuste";
     /** how a different aspect ratio meets the screen */
     static final String[] AJUSTE_NOMBRES = { "Bandas negras (sin deformar)", "Estirar a toda la pantalla" };

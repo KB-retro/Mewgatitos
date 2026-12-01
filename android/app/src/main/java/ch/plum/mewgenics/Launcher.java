@@ -314,7 +314,7 @@ public class Launcher extends Activity {
         nota(pant, "Menos resolución = más FPS y menos calor. La imagen se escala a toda la pantalla.");
         selector(pant, "Relación de aspecto", Opciones.ASPECTO_NOMBRES, Opciones.ASPECTO);
         selector(pant, "Si la proporción no es la de la pantalla", Opciones.AJUSTE_NOMBRES, Opciones.AJUSTE);
-        nota(pant, "«Pantalla completa» ya usa la forma real de tu pantalla, sin bandas. Con 16:9, 4:3… elige bandas negras o estirar la imagen.");
+        nota(pant, "«Automática» dibuja el juego con la forma exacta de tu pantalla (móvil, tablet o plegable): sin estirar, sin recortar y sin bandas. «Forzar» una proporción distinta obliga a elegir entre bandas negras o estirar.");
         selector(pant, "Límite de FPS", Opciones.FPS_NOMBRES, Opciones.FPS);
         nota(pant, "La lógica del juego va a 60 por segundo: más de 60 FPS solo gasta batería.");
         casilla(pant, "Mostrar contador de FPS", Opciones.CONTADOR_FPS);

@@ -22,7 +22,7 @@ Este proyecto parte del port original y añade:
   - **Idioma del juego**: automático (el del teléfono), español, inglés, francés, alemán, italiano,
     portugués (Brasil), ruso, coreano, japonés, chino simplificado, o elegirlo dentro del juego.
   - **Pantalla**: resolución de renderizado (automática, 540p, 720p, 900p, 1080p, 1440p o nativa),
-    **relación de aspecto** (pantalla completa, 16:9, 16:10, 3:2 o **4:3** con bandas negras) y
+    **relación de aspecto** (automática: el juego se adapta a la forma de cada pantalla sin estirar ni recortar; o forzar 16:9, 16:10, 3:2 o **4:3** con bandas negras o estirada) y
     **límite de FPS** (30, 45, 60 o sin límite; la pantalla baja a esa frecuencia para ahorrar batería).
   - **Gráficos**: calidad de texturas, calidad de formas vectoriales y antialiasing del juego.
   - **Filtros de imagen**: nitidez adaptativa, suavizado FXAA, CRT / líneas de escaneo, colores vivos,
