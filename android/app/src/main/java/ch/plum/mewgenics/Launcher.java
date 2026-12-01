@@ -20,6 +20,8 @@ import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -43,6 +45,8 @@ public class Launcher extends Activity {
     private Button play, importBtn;
     private GameImporter importer;
     private LinearLayout opciones;
+    private Runnable cerrarPanel;
+    private java.util.function.BooleanSupplier panelVisible;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     /** Donde se importan los datos del juego (importar / copia por USB). */
@@ -101,63 +105,82 @@ public class Launcher extends Activity {
         userDir(this).mkdirs();
         Opciones.asegurar(this);                               // primera vez: valores recomendados
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.HORIZONTAL);
+        // ---------------------------------------------------- fondo: ilustración a pantalla completa
+        FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(FONDO);
+        ImageView arte = new ImageView(this);
+        arte.setImageResource(R.drawable.launcher_fondo);
+        arte.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        root.addView(arte, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        View sombra = new View(this);                           // degradado para leer el texto de abajo
+        sombra.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
+                new int[] { Color.argb(235, 14, 10, 18), Color.argb(150, 14, 10, 18), Color.argb(0, 0, 0, 0) }));
+        FrameLayout.LayoutParams lpSombra = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        root.addView(sombra, lpSombra);
 
-        // ---------------------------------------------------- columna izquierda: juego
-        LinearLayout izq = new LinearLayout(this);
-        izq.setOrientation(LinearLayout.VERTICAL);
-        izq.setPadding(dp(28), dp(24), dp(16), dp(24));
-        TextView title = text("MEWGENICS", 36, ACENTO, true);
-        izq.addView(title);
-        TextView sub = text("Port para Android · recompilación estática", 14, TENUE, false);
-        sub.setPadding(0, 0, 0, dp(18));
-        izq.addView(sub);
-
-        status = text("", 15, TEXTO, false);
-        status.setPadding(0, 0, 0, dp(10));
-        izq.addView(status);
+        // ---------------------------------------------------- abajo: estado y botones
+        LinearLayout abajo = new LinearLayout(this);
+        abajo.setOrientation(LinearLayout.VERTICAL);
+        abajo.setPadding(dp(28), dp(12), dp(28), dp(20));
+        status = text("", 15, TEXTO, true);
+        status.setShadowLayer(dp(3), 0, dp(1), Color.BLACK);
+        status.setPadding(0, 0, 0, dp(8));
+        abajo.addView(status);
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(1000);
         bar.setVisibility(View.GONE);
         bar.setProgressTintList(ColorStateList.valueOf(ACENTO));
-        izq.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(12)));
+        abajo.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(10)));
 
+        LinearLayout fila = new LinearLayout(this);
+        fila.setOrientation(LinearLayout.HORIZONTAL);
+        fila.setGravity(Gravity.CENTER_VERTICAL);
+        fila.setPadding(0, dp(10), 0, 0);
         play = boton("▶  Jugar", true);
         play.setOnClickListener(v -> startGame());
-        LinearLayout.LayoutParams lpPlay = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpPlay.topMargin = dp(14);
-        izq.addView(play, lpPlay);
-        importBtn = boton("Importar datos del juego (elegir carpeta)", false);
+        fila.addView(play, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f));
+        Button opcionesBtn = boton("⚙  Opciones", false);
+        importBtn = boton("Importar datos", false);
+        Button ayuda = boton("?", false);
+        LinearLayout.LayoutParams lpB = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpB.leftMargin = dp(10);
+        fila.addView(opcionesBtn, lpB);
+        LinearLayout.LayoutParams lpI = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpI.leftMargin = dp(10);
+        fila.addView(importBtn, lpI);
+        LinearLayout.LayoutParams lpA = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpA.leftMargin = dp(10);
+        fila.addView(ayuda, lpA);
+        abajo.addView(fila);
         importBtn.setOnClickListener(v -> pickFolder());
-        LinearLayout.LayoutParams lpImp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpImp.topMargin = dp(10);
-        izq.addView(importBtn, lpImp);
+        ayuda.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("Ayuda")
+                .setMessage("Necesitas Mewgenics.exe y resources.gpak (unos 5,1 GB) de tu propia copia de Steam. "
+                        + "Usa «Importar datos» y elige la carpeta de Mewgenics, o copia los dos archivos por USB a\n"
+                        + importDir(this).getAbsolutePath() + "\no a la carpeta OBB\n"
+                        + (obbDir(this) != null ? obbDir(this).getAbsolutePath() : "Android/obb/ch.plum.mewgenics")
+                        + "\n\nPartidas guardadas: " + userDir(this).getAbsolutePath()
+                        + "\n\nControles: toque = clic · arrastrar = arrastrar · toque con dos dedos = clic derecho · "
+                        + "botón Atrás = menú de pausa. En combate, el primer toque en una casilla muestra el camino y el segundo lo confirma.")
+                .setPositiveButton("Vale", null)
+                .show());
+        FrameLayout.LayoutParams lpAbajo = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        root.addView(abajo, lpAbajo);
 
-        TextView help = text("", 12, TENUE, false);
-        help.setPadding(0, dp(18), 0, 0);
-        help.setText("Necesitas Mewgenics.exe y resources.gpak (unos 5,1 GB) de tu propia copia de Steam. "
-                + "Usa «Importar datos del juego» y elige la carpeta de Mewgenics, o copia los dos archivos por USB a\n"
-                + importDir(this).getAbsolutePath() + "\no a la carpeta OBB\n"
-                + (obbDir(this) != null ? obbDir(this).getAbsolutePath() : "Android/obb/ch.plum.mewgenics")
-                + "\n\nPartidas guardadas: " + userDir(this).getAbsolutePath()
-                + "\n\nControles: toque = clic · arrastrar = arrastrar · toque con dos dedos = clic derecho · "
-                + "botón Atrás = menú de pausa. En combate, el primer toque en una casilla muestra el camino y el segundo lo confirma.");
-        izq.addView(help);
-
-        ScrollView svIzq = new ScrollView(this);
-        svIzq.addView(izq);
-        root.addView(svIzq, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.9f));
-
-        // ---------------------------------------------------- columna derecha: opciones
+        // ---------------------------------------------------- panel lateral de opciones (se abre y se cierra)
         opciones = new LinearLayout(this);
         opciones.setOrientation(LinearLayout.VERTICAL);
-        opciones.setPadding(dp(16), dp(20), dp(28), dp(28));
+        opciones.setPadding(dp(18), dp(18), dp(18), dp(24));
         construirOpciones();
-        ScrollView svDer = new ScrollView(this);
-        svDer.addView(opciones);
-        root.addView(svDer, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.1f));
+        ScrollView panel = new ScrollView(this);
+        panel.setBackgroundColor(Color.argb(238, 20, 15, 27));
+        panel.addView(opciones);
+        panel.setVisibility(View.GONE);
+        int ancho = Math.min(dp(520), (int) (getResources().getDisplayMetrics().widthPixels * 0.62f));
+        root.addView(panel, new FrameLayout.LayoutParams(ancho, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END));
+        cerrarPanel = () -> panel.setVisibility(View.GONE);
+        opcionesBtn.setOnClickListener(v -> panel.setVisibility(panel.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+        panelVisible = () -> panel.getVisibility() == View.VISIBLE;
 
         setContentView(root);
         refresh();
@@ -257,9 +280,15 @@ public class Launcher extends Activity {
 
     private void construirOpciones() {
         opciones.removeAllViews();
+        LinearLayout cabFila = new LinearLayout(this);
+        cabFila.setGravity(Gravity.CENTER_VERTICAL);
         TextView cab = text("Opciones", 24, TEXTO, true);
-        cab.setPadding(0, 0, 0, dp(10));
-        opciones.addView(cab);
+        cabFila.addView(cab, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button cerrar = boton("✕", false);
+        cerrar.setOnClickListener(v -> { if (cerrarPanel != null) cerrarPanel.run(); });
+        cabFila.addView(cerrar);
+        cabFila.setPadding(0, 0, 0, dp(10));
+        opciones.addView(cabFila);
 
         LinearLayout pant = seccion("Pantalla");
         selector(pant, "Resolución de renderizado", Opciones.RES_NOMBRES, Opciones.RES);
@@ -306,6 +335,11 @@ public class Launcher extends Activity {
         aviso.setPadding(0, dp(10), 0, 0);
         aviso.setGravity(Gravity.START);
         opciones.addView(aviso);
+    }
+
+    @Override public void onBackPressed() {
+        if (panelVisible != null && panelVisible.getAsBoolean()) { cerrarPanel.run(); return; }
+        super.onBackPressed();
     }
 
     // -------------------------------------------------------------------- estado / importar
