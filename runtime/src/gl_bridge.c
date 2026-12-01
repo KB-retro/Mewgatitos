@@ -211,7 +211,14 @@ static void SDL_GL_SwapWindow_(CPU *c)
     {
         static int nlb = -1;
         if (nlb < 0) { const char *e = getenv("W64_NOLETTERBOX"); nlb = e && atoi(e) != 0; if (nlb) w64_log("[aspect] engine letterbox off"); }
-        if (nlb) { uint64_t g = rd64(0x1413C4A30ull); if (g && rd8(g + 0xD9F)) wr8(g + 0xD9F, 0); }
+        if (nlb) {
+            uint64_t g = rd64(0x1413C4A30ull);
+            if (g && rd8(g + 0xD9F)) {
+                static int sets;
+                if (sets++ < 20) w64_log("[aspect] game set 16:9 fit again (frame %llu)", (unsigned long long)g_frames);
+                wr8(g + 0xD9F, 0);
+            }
+        }
     }
     w64_postfx_before_swap(w);          /* image filter pass into the window surface */
     const char *dir = getenv("W64_SHOT_DIR");

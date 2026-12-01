@@ -381,6 +381,43 @@ static void log_tex_once(const char *fn, int32_t ifmt, uint32_t fmt, uint32_t ty
     if (n < 64) seen[n++] = k;
     w64_log("[gl-es] %s internal %#x format %#x type %#x", fn, ifmt, fmt, type);
 }
+/* Float colour formats (RGBA16F etc.) with 8-bit data: desktop GL converts, ES only takes
+ * HALF_FLOAT/FLOAT data for them (GL_INVALID_OPERATION otherwise, leaving the texture without
+ * storage - the game makes an RGBA16F target this way when a battle starts). Returns a buffer of
+ * floats to upload instead of the bytes (caller frees), or NULL; *type is fixed either way. */
+static int is_float_ifmt(int32_t f)
+{
+    switch (f) {
+    case 0x881A: case 0x881B: case 0x822F: case 0x822D:   /* RGBA16F RGB16F RG16F R16F */
+    case 0x8814: case 0x8815: case 0x8230: case 0x822E:   /* RGBA32F RGB32F RG32F R32F */
+    case 0x8C3A:                                          /* R11F_G11F_B10F */
+        return 1;
+    }
+    return 0;
+}
+static int fmt_comps(uint32_t fmt)
+{
+    switch (fmt) { case 0x1903: return 1; case 0x8227: return 2; case 0x1907: return 3; default: return 4; }
+}
+static float *es_float_fix(int32_t ifmt, uint32_t fmt, uint32_t *type, const void *data, int32_t w, int32_t h)
+{
+    if (!is_float_ifmt(ifmt) || (*type != 0x1401 && *type != 0x1400)) return NULL;
+    static int off = -1;
+    if (off < 0) off = getenv("W64_NO_FLOATFIX") != NULL;
+    if (off) return NULL;
+    uint32_t was = *type;
+    *type = (ifmt == 0x881A || ifmt == 0x881B || ifmt == 0x822F || ifmt == 0x822D || ifmt == 0x8C3A) && !data ? 0x140B /* HALF_FLOAT */ : 0x1406 /* FLOAT */;
+    static int once;
+    if (!once++) w64_log("[gl-es] float texture %#x with 8-bit data: uploaded as %s", (unsigned)ifmt, data ? "FLOAT" : "HALF_FLOAT");
+    if (!data || pbo_bound() || w <= 0 || h <= 0) return NULL;
+    size_t n = (size_t)w * (size_t)h * (size_t)fmt_comps(fmt);
+    float *f = malloc(n * sizeof *f);
+    if (!f) return NULL;
+    const uint8_t *b = data;
+    for (size_t i = 0; i < n; i++) f[i] = was == 0x1400 ? (float)(int8_t)b[i] / 127.0f : b[i] / 255.0f;
+    return f;
+}
+
 static void es_glTexImage2D(CPU *c)
 {
     vp_backtrace(c, "glTexImage2D", AI(3), AI(4));
@@ -391,6 +428,8 @@ static void es_glTexImage2D(CPU *c)
     const void *data = AP(8);
     log_tex_once("glTexImage2D", ifmt, fmt, type);
     int sw = es_tex_fix(&ifmt, &fmt, &type);
+    float *fl = es_float_fix(ifmt, fmt, &type, data, w, h);
+    if (fl) { p(tgt, lvl, ifmt, w, h, b, fmt, type, fl); free(fl); RETV(); }
     if (sw && data && type == 0x1401 && !pbo_bound()) {
         size_t n = (size_t)w * (size_t)h;
         uint8_t *t = malloc(n * 4);

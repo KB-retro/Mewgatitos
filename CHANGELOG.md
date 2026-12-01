@@ -1,6 +1,17 @@
 # Changelog
 
 ## 0.4.0 (Mewgatitos)
+- Auditoría:
+  - Combate en OpenGL ES: el juego crea un lienzo RGBA16F con datos de 8 bits (válido en GL de escritorio,
+    rechazado por ES): la textura quedaba sin memoria, su framebuffer incompleto (`glClear` → 0x506) y lo que
+    el juego dibujaba en él se perdía. Ahora se sube como HALF_FLOAT/FLOAT (error de la versión original).
+  - Filtros: si el lienzo fuera de pantalla falla (p. ej. al volver de segundo plano) el juego vuelve a la
+    ventana real en vez de dibujar donde no se ve; si Android recrea el contexto GL, los objetos del filtro
+    se recrean.
+  - Estadísticas de Steam: se escriben en StoreStats (o cada 60 s) en vez de en cada cambio.
+  - El botón Atrás/Select de un mando va al juego, no al menú rápido.
+- Gráficos: ruido y grano, parpadeo del viñeteado (efectos a pantalla completa) y tamaño de textos emergentes
+  y de la barra de estado; por defecto «como en el juego».
 - Sin franjas negras: el motor encajaba el lienzo en 16:9 (byte +0xD9F del objeto global, leído por
   0x1409B5DC0); el runtime lo desactiva y la imagen toma la forma de la pantalla. Opción en el lanzador.
 - Menú rápido con el botón Atrás (filtro, intensidad, límite y contador de FPS, vibración, logros, menú de

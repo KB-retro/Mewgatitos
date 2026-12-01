@@ -259,7 +259,9 @@ public class MewActivity extends SDLActivity {
     private boolean menuRapido() { return Opciones.get(this, Opciones.BOTON_ATRAS) == 0; }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
-        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && (menu != null && menu.getVisibility() == View.VISIBLE || menuRapido())) {
+        // a controller's Back/Select button belongs to the game (it has its own bindings)
+        boolean mando = (event.getSource() & (android.view.InputDevice.SOURCE_GAMEPAD | android.view.InputDevice.SOURCE_JOYSTICK)) != 0;
+        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && !mando && (menu != null && menu.getVisibility() == View.VISIBLE || menuRapido())) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) alternarMenu();
             return true;
         }

@@ -81,7 +81,8 @@ typedef struct { char name[96]; uint32_t v; int kind; } ach_t;   /* kind 'A' / '
 static ach_t g_ach[MAX_ACH];
 static int g_nach = -1;
 static char g_newq[8][96];
-static int g_newn;
+static int g_newn, g_dirty;
+static time_t g_saved;
 static pthread_mutex_t g_ach_mu = PTHREAD_MUTEX_INITIALIZER;
 
 static void ach_path(char *p, size_t n) { snprintf(p, n, "%s/logros.txt", w64_userdir); }
@@ -146,7 +147,14 @@ static int userstats(CPU *c, int k, uint64_t *r)
 {
     const char *name = c->rdx ? (const char *)(uintptr_t)c->rdx : NULL;
     if (k > 12 || k == 10 || k == 11) return 0;
-    if (k == 9 || k == 4 || k == 12) { *r = 1; return 1; }           /* StoreStats, UpdateAvgRateStat, progress */
+    if (k == 9) {                                                     /* StoreStats: write changed stats */
+        pthread_mutex_lock(&g_ach_mu);
+        if (g_dirty) { ach_save(); g_dirty = 0; g_saved = time(NULL); }
+        pthread_mutex_unlock(&g_ach_mu);
+        *r = 1;
+        return 1;
+    }
+    if (k == 4 || k == 12) { *r = 1; return 1; }                      /* UpdateAvgRateStat, progress */
     if (!ach_name_ok(name)) { *r = 0; return 1; }
     pthread_mutex_lock(&g_ach_mu);
     ach_load();
@@ -161,7 +169,7 @@ static int userstats(CPU *c, int k, uint64_t *r)
         uint32_t v = k == 2 ? c->xmm[2].u32[0] : (uint32_t)c->r8;
         a = ach_find('S', name);
         if (!a && g_nach < MAX_ACH) { a = &g_ach[g_nach++]; a->kind = 'S'; snprintf(a->name, sizeof a->name, "%s", name); a->v = ~v; }
-        if (a && a->v != v) { a->v = v; ach_save(); }
+        if (a && a->v != v) { a->v = v; g_dirty = 1; }   /* written at StoreStats (or below) */
         *r = 1;
         break;
     }
@@ -181,7 +189,7 @@ static int userstats(CPU *c, int k, uint64_t *r)
             a->kind = 'A';
             snprintf(a->name, sizeof a->name, "%s", name);
             a->v = (uint32_t)time(NULL);
-            ach_save();
+            ach_save(); g_dirty = 0;
             if (g_newn < 8) snprintf(g_newq[g_newn++], sizeof g_newq[0], "%s", name);
             w64_log("[steam] achievement unlocked: %s", name);
         }
@@ -196,6 +204,7 @@ static int userstats(CPU *c, int k, uint64_t *r)
         pthread_mutex_unlock(&g_ach_mu);
         return 0;
     }
+    if (g_dirty && time(NULL) - g_saved >= 60) { ach_save(); g_dirty = 0; g_saved = time(NULL); }
     pthread_mutex_unlock(&g_ach_mu);
     return 1;
 }

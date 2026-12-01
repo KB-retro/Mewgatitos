@@ -328,6 +328,12 @@ public class Launcher extends Activity {
         selector(graf, "Calidad de texturas", Opciones.TEXTURAS_NOMBRES, Opciones.TEXTURAS);
         selector(graf, "Calidad de formas vectoriales", Opciones.VECTORES_NOMBRES, Opciones.VECTORES);
         selector(graf, "Antialiasing del juego", Opciones.AA_NOMBRES, Opciones.AA);
+        selector(graf, "Ruido y grano de película", Opciones.EFECTO_NOMBRES, Opciones.RUIDO);
+        selector(graf, "Parpadeo del viñeteado", Opciones.VINETA_NOMBRES, Opciones.VINETA);
+        nota(graf, "Son efectos a pantalla completa: desactivarlos ayuda en GPUs Mali (Dimensity).");
+        selector(graf, "Tamaño de los textos emergentes", Opciones.ESCALA_NOMBRES, Opciones.ESCALA_TEXTOS);
+        selector(graf, "Tamaño de la barra de estado", Opciones.ESCALA_NOMBRES, Opciones.ESCALA_BARRA);
+        nota(graf, "En pantallas pequeñas, 125–150 % hace más legibles las descripciones y los estados de los gatos.");
         nota(graf, "Calidad alta usa bastante más memoria: con menos de 12 GB de RAM el sistema puede cerrar el juego.");
 
         LinearLayout filt = seccion("Filtros de imagen");

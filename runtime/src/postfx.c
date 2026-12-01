@@ -216,10 +216,35 @@ static int setup_fbo(int32_t w, int32_t h)
     if (ounpack) bb(0x88EF, (uint32_t)ounpack);
     bf(0x8CA9, (uint32_t)(odraw == 0 && g_w == 0 ? g_fbo : (uint32_t)odraw));
     bf(0x8CA8, (uint32_t)(oread == 0 && g_w == 0 ? g_fbo : (uint32_t)oread));
-    if (st != 0x8CD5) { w64_log("[postfx] framebuffer incomplete %#x - filters off", st); g_failed = 1; return 0; }
+    if (st != 0x8CD5) {
+        w64_log("[postfx] framebuffer incomplete %#x - filters off", st);
+        g_failed = 1;
+        /* the game's "0" must be the real window again, or it would draw where nothing is shown */
+        int32_t d = 0, r = 0;
+        gi(0x8CA6, &d); gi(0x8CAA, &r);
+        if ((uint32_t)d == g_fbo) bf(0x8CA9, 0);
+        if ((uint32_t)r == g_fbo) bf(0x8CA8, 0);
+        g_fbo = 0; g_w = g_h = 0;
+        return 0;
+    }
     w64_log("[postfx] offscreen framebuffer %dx%d", w, h);
     g_w = w; g_h = h;
     return 1;
+}
+
+/* a new GL context (Android may recreate it): our objects belonged to the old one */
+static void check_context(void)
+{
+    static void *ctx;
+    void *cur = (void *)SDL_GL_GetCurrentContext();
+    if (cur == ctx || !cur) return;
+    void *old = ctx;
+    ctx = cur;
+    if (!old) return;                       /* first look: just remember it */
+    if (g_fbo || g_prog) w64_log("[postfx] new GL context - filter objects recreated");
+    g_fbo = g_tex = g_rb = g_prog = g_vao = 0;
+    g_w = g_h = 0;
+    g_failed = 0;
 }
 
 static int active(void)
@@ -243,7 +268,7 @@ static void pf_glBindFramebuffer(CPU *c)
 {
     HOST(p, "glBindFramebuffer", void (*)(uint32_t, uint32_t));
     uint32_t fb = AU(1);
-    if (fb == 0) ensure();
+    if (fb == 0) { check_context(); ensure(); }
     p(AU(0), map_fb(fb));
     RETV();
 }
@@ -301,6 +326,7 @@ __attribute__((constructor(100))) static void postfx_init(void) { w64_register(p
 /* ---------------------------------------------------------------- present */
 static void present(SDL_Window *win)
 {
+    check_context();
     if (!active()) return;
     if (!g_fbo) { ensure(); return; }             /* first frame went to the window directly */
     HOST(gi, "glGetIntegerv", void (*)(uint32_t, int32_t *));
@@ -343,6 +369,8 @@ static void present(SDL_Window *win)
     cm(1, 1, 1, 1);
     up(g_prog);
     static int32_t lt = -2, lpx, lmode, lk;
+    static uint32_t lprog;
+    if (lprog != g_prog) { lt = -2; lprog = g_prog; }
     if (lt == -2) { lt = ul(g_prog, "t"); lpx = ul(g_prog, "px"); lmode = ul(g_prog, "mode"); lk = ul(g_prog, "k"); }
     u1i(lt, 0); u2f(lpx, 1.0f / (float)g_w, 1.0f / (float)g_h); u1i(lmode, g_mode); u1f(lk, (float)g_strength / 100.0f);
     bv(g_vao);

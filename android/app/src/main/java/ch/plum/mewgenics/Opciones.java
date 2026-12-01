@@ -25,6 +25,15 @@ final class Opciones {
     /** the original game fits its picture into 16:9 with black bars; off = the picture takes the screen's shape */
     static final String SIN_FRANJAS = "sin_franjas";
 
+    /** game settings that are left alone unless chosen here (index 0 = "como en el juego") */
+    static final String RUIDO = "ruido", VINETA = "vineta", ESCALA_TEXTOS = "escala_textos", ESCALA_BARRA = "escala_barra";
+    static final String[] EFECTO_NOMBRES = { "Como en el juego", "Desactivado (más rápido)", "Bajo", "Normal" };
+    static final String[] EFECTO_VALORES = { null, "none", "low", "normal" };
+    static final String[] VINETA_NOMBRES = { "Como en el juego", "Bajo (más rápido)", "Normal" };
+    static final String[] VINETA_VALORES = { null, "low", "normal" };
+    static final String[] ESCALA_NOMBRES = { "Como en el juego", "100 %", "125 %", "150 %", "175 %", "200 %" };
+    static final String[] ESCALA_VALORES = { null, "1", "1.25", "1.5", "1.75", "2" };
+
     /** controller: stick sensitivity in percent (100 = the game's own) */
     static final String[] SENS_NOMBRES = { "50 %", "75 %", "100 % (original)", "125 %", "150 %", "200 %" };
     static final int[] SENS_VALORES = { 50, 75, 100, 125, 150, 200 };
@@ -175,6 +184,11 @@ final class Opciones {
                 .commit();
     }
 
+    private static String opcional(Context c, String key, String ajuste, String[] valores) {
+        String v = valores[clamp(get(c, key), valores.length)];
+        return v == null ? "" : ";" + ajuste + "=" + v;
+    }
+
     static int clamp(int v, int n) { return v < 0 ? 0 : Math.min(v, n - 1); }
 
     /** settings.txt values for the runtime (W64_SETTINGS) */
@@ -182,6 +196,10 @@ final class Opciones {
         return "texture_scale_big=" + TEXTURAS_VALORES[clamp(get(c, TEXTURAS), TEXTURAS_VALORES.length)]
                 + ";curve_resolution=" + VECTORES_VALORES[clamp(get(c, VECTORES), VECTORES_VALORES.length)]
                 + ";antialias=" + AA_VALORES[clamp(get(c, AA), AA_VALORES.length)]
+                + opcional(c, RUIDO, "noise_and_grain", EFECTO_VALORES)
+                + opcional(c, VINETA, "vignette_flicker", VINETA_VALORES)
+                + opcional(c, ESCALA_TEXTOS, "ui_tooltip_scale", ESCALA_VALORES)
+                + opcional(c, ESCALA_BARRA, "ui_statusbar_scale", ESCALA_VALORES)
                 + (idiomaEfectivo(c) >= 0 ? ";current_language=" + IDIOMA_CODIGO[idiomaEfectivo(c)]
                         + ";prev_steam_language=" + IDIOMA_CODIGO[idiomaEfectivo(c)] : "");
     }
