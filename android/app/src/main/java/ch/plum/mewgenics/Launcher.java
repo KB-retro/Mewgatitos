@@ -290,6 +290,10 @@ public class Launcher extends Activity {
         cabFila.setPadding(0, 0, 0, dp(10));
         opciones.addView(cabFila);
 
+        LinearLayout juego = seccion("Juego");
+        selector(juego, "Idioma del juego", Opciones.IDIOMA_NOMBRES, Opciones.IDIOMA);
+        nota(juego, "«Automático» usa el idioma del teléfono. «Elegir dentro del juego» respeta el que pongas en sus ajustes.");
+
         LinearLayout pant = seccion("Pantalla");
         selector(pant, "Resolución de renderizado", Opciones.RES_NOMBRES, Opciones.RES);
         nota(pant, "Menos resolución = más FPS y menos calor. La imagen se escala a toda la pantalla.");

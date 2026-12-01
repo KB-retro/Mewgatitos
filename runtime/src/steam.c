@@ -10,6 +10,14 @@
 #include <pthread.h>
 #include <time.h>
 
+/* Game language as Steam reports it (W64_STEAM_LANG, set by the launcher; Steam API names such as
+ * "spanish", "french", "brazilian", "schinese"). The game follows it in its own settings. */
+static const char *steam_lang(void)
+{
+    const char *l = getenv("W64_STEAM_LANG");
+    return l && *l ? l : "english";
+}
+
 const char *w64_current_hostfn(void);
 
 static int steam_fake(void)
@@ -92,11 +100,11 @@ static void method(CPU *c)
         else if (k == 4) r = (uintptr_t)"US";                 /* GetIPCountry */
         else if (k == 7) r = 255;                             /* GetCurrentBatteryPower: AC */
         else if (k == 8) r = 686060;                          /* GetAppID */
-        else if (k == 21) r = (uintptr_t)"english";           /* GetSteamUILanguage */
+        else if (k == 21) r = (uintptr_t)steam_lang();        /* GetSteamUILanguage */
     } else if (!strncmp(ifn, "STEAMAPPS_INTERFACE_VERSION", 27) || !strncmp(ifn, "SteamApps", 9)) {
         if (k == 0 || k == 6) r = 1;                          /* BIsSubscribed, BIsSubscribedApp */
-        else if (k == 4) r = (uintptr_t)"english";            /* GetCurrentGameLanguage */
-        else if (k == 5) r = (uintptr_t)"english";            /* GetAvailableGameLanguages */
+        else if (k == 4) r = (uintptr_t)steam_lang();         /* GetCurrentGameLanguage */
+        else if (k == 5) r = (uintptr_t)"english,spanish,french,german,italian,brazilian,russian,koreana,japanese,schinese"; /* GetAvailableGameLanguages */
         else if (k == 15) r = 0;                              /* GetCurrentBetaName: false */
         else if (k == 19) r = 1;                              /* BIsAppInstalled */
         else if (k == 20) sret = 1;                           /* GetAppOwner */

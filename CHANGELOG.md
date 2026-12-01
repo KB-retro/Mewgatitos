@@ -10,6 +10,8 @@
 - Runtime: filtros de imagen en una pasada final (`W64_POSTFX`), limitador de FPS (`W64_FPS_LIMIT`) y la
   pantalla pide esa frecuencia, ajustes del juego desde el lanzador (`W64_SETTINGS`), hilo del juego en los
   núcleos rápidos (`W64_BIGCORES`).
+- Idioma del juego desde el lanzador (por defecto, el del teléfono): el juego trae español y
+  otros 9 idiomas, pero el runtime siempre decía «english».
 - README en español.
 
 ## 0.2.2 — 2026-11-24

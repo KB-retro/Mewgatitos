@@ -18,6 +18,7 @@ final class Opciones {
     static final String FILTRO = "filtro", FILTRO_FUERZA = "filtro_fuerza";
     static final String ZONA_MUERTA = "zona_muerta", ASISTENTE = "asistente", PULSACION_LARGA = "pulsacion_larga", VIBRACION = "vibracion";
     static final String NUCLEOS = "nucleos_rapidos", SOSTENIDO = "rendimiento_sostenido";
+    static final String IDIOMA = "idioma";
     static final String CONFIGURADO = "configurado_v1";
 
     // ----------------------------------------------------------------- choices
@@ -56,6 +57,33 @@ final class Opciones {
     static final String[] ASISTENTE_NOMBRES = { "Desactivado", "Suave (3 mm)", "Normal (5 mm)", "Fuerte (7 mm)" };
     static final float[] ASISTENTE_VALORES = { 0f, 3f, 5f, 7f };
 
+    /** Game language: Steam API name + the game's own code (data/text/combined.csv columns). */
+    static final String[] IDIOMA_NOMBRES = { "Automático (idioma del teléfono)", "Español", "English", "Français", "Deutsch",
+            "Italiano", "Português (Brasil)", "Русский", "한국어", "日本語", "简体中文", "Elegir dentro del juego" };
+    static final String[] IDIOMA_STEAM = { null, "spanish", "english", "french", "german", "italian", "brazilian", "russian",
+            "koreana", "japanese", "schinese", null };
+    static final String[] IDIOMA_CODIGO = { null, "sp", "en", "fr", "de", "it", "pt-br", "ru", "ko", "ja", "zh-cn", null };
+
+    /** index into IDIOMA_* for the language chosen (automatic = the phone's), -1 = leave it to the game */
+    static int idiomaEfectivo(Context c) {
+        int i = clamp(get(c, IDIOMA), IDIOMA_NOMBRES.length);
+        if (i == IDIOMA_NOMBRES.length - 1) return -1;
+        if (i > 0) return i;
+        String l = Locale.getDefault().getLanguage();
+        switch (l) {
+            case "es": return 1;
+            case "fr": return 3;
+            case "de": return 4;
+            case "it": return 5;
+            case "pt": return 6;
+            case "ru": return 7;
+            case "ko": return 8;
+            case "ja": return 9;
+            case "zh": return 10;
+            default: return 2;
+        }
+    }
+
     // ----------------------------------------------------------------- storage
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
 
@@ -88,6 +116,7 @@ final class Opciones {
         prefs(c).edit()
                 .putInt(RES, mtk ? 3 : 0)               // 900p on Dimensity / Mali, else automatic
                 .putInt(ASPECTO, 0)
+                .putInt(IDIOMA, 0)
                 .putInt(FPS, 2)                         // 60
                 .putInt(TEXTURAS, 0)
                 .putInt(VECTORES, 0)
@@ -110,6 +139,8 @@ final class Opciones {
     static String ajustesJuego(Context c) {
         return "texture_scale_big=" + TEXTURAS_VALORES[clamp(get(c, TEXTURAS), TEXTURAS_VALORES.length)]
                 + ";curve_resolution=" + VECTORES_VALORES[clamp(get(c, VECTORES), VECTORES_VALORES.length)]
-                + ";antialias=" + AA_VALORES[clamp(get(c, AA), AA_VALORES.length)];
+                + ";antialias=" + AA_VALORES[clamp(get(c, AA), AA_VALORES.length)]
+                + (idiomaEfectivo(c) >= 0 ? ";current_language=" + IDIOMA_CODIGO[idiomaEfectivo(c)]
+                        + ";prev_steam_language=" + IDIOMA_CODIGO[idiomaEfectivo(c)] : "");
     }
 }
