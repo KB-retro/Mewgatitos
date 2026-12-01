@@ -13,11 +13,12 @@
 #include "sdl_bridge.h"
 #include <SDL3/SDL.h>
 #include <time.h>
+#include <stdio.h>
 
 void *gl_host_proc(const char *name);
 #define HOST(var, name, type) static __typeof__(type) var; if (!var) var = (__typeof__(type))gl_host_proc(name)
 
-static int g_mode = -1, g_strength = 50, g_fps = -1;
+static volatile int g_mode = -1, g_strength = 50, g_fps = -1;
 static uint32_t g_fbo, g_tex, g_rb, g_prog, g_vao;
 static int32_t g_w, g_h;
 static int g_failed;
@@ -41,6 +42,27 @@ static void cfg(void)
     w64_log("[postfx] filter %d strength %d, fps limit %d", g_mode, g_strength, g_fps);
 }
 int w64_postfx_fbo(void) { return (int)g_fbo; }
+
+/* live changes from the in-game quick menu (Android UI thread); the GL thread picks them up at the
+ * next frame. Once the offscreen framebuffer exists it stays: filter 0 is then a plain copy. */
+void w64_postfx_set(int mode, int strength)
+{
+    cfg();
+    if (!w64_gles) return;
+    if (mode < 0 || mode > 6) mode = 0;
+    if (strength < 0) strength = 0;
+    if (strength > 100) strength = 100;
+    g_strength = strength;
+    g_mode = mode;
+    w64_log("[postfx] filter %d strength %d (quick menu)", mode, strength);
+}
+void w64_postfx_set_fps(int fps)
+{
+    cfg();
+    if (fps < 0 || fps > 240) fps = 0;
+    g_fps = fps;
+    w64_log("[postfx] fps limit %d (quick menu)", fps);
+}
 
 /* ---------------------------------------------------------------- shader */
 static const char *VS =
@@ -91,7 +113,7 @@ static const char *FS =
     "  return mix(c, r, 0.5 + 0.5 * k);\n"
     "}\n"
     "vec3 crt(vec3 c) {\n"
-    "  float line = 0.5 + 0.5 * cos(gl_FragCoord.y * 3.14159265);\n"     /* every other row darker */
+    "  float line = mod(floor(gl_FragCoord.y), 2.0);\n"                 /* every other row darker */
     "  c *= 1.0 - 0.35 * k * line;\n"
     "  c *= 1.0 + 0.12 * k;\n"
     "  vec2 d = uv - 0.5;\n"
@@ -203,7 +225,7 @@ static int setup_fbo(int32_t w, int32_t h)
 static int active(void)
 {
     cfg();
-    return g_mode > 0 && !g_failed;
+    return (g_mode > 0 || g_fbo) && !g_failed;
 }
 static void ensure(void)
 {
@@ -348,7 +370,15 @@ static void present(SDL_Window *win)
 }
 
 /* called by SDL_GL_SwapWindow before the frame captures (they then read the filtered image) */
-void w64_postfx_before_swap(SDL_Window *w) { present(w); }
+void w64_postfx_before_swap(SDL_Window *w)
+{
+    /* host test of a live change: W64_POSTFX_AT="<frame>:<mode>:<strength>" */
+    static int at = -2, am, as;
+    if (at == -2) { const char *e = getenv("W64_POSTFX_AT"); at = -1; if (e && sscanf(e, "%d:%d:%d", &at, &am, &as) != 3) at = -1; }
+    uint64_t w64_frame_count(void);
+    if (at >= 0 && w64_frame_count() == (uint64_t)at) w64_postfx_set(am, as);
+    present(w);
+}
 
 /* frame pacing after the swap: sleep up to the next 1/fps deadline */
 void w64_postfx_after_swap(void)

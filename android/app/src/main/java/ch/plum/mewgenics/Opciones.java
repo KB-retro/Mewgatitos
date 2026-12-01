@@ -19,6 +19,8 @@ final class Opciones {
     static final String ZONA_MUERTA = "zona_muerta", ASISTENTE = "asistente", PULSACION_LARGA = "pulsacion_larga", VIBRACION = "vibracion";
     static final String NUCLEOS = "nucleos_rapidos", SOSTENIDO = "rendimiento_sostenido";
     static final String IDIOMA = "idioma";
+    static final String CONTADOR_FPS = "contador_fps", BOTON_ATRAS = "boton_atras";
+    static final String[] ATRAS_NOMBRES = { "Abre el menú rápido (filtros, FPS…)", "Abre el menú de pausa del juego" };
     static final String CONFIGURADO = "configurado_v1";
 
     // ----------------------------------------------------------------- choices
@@ -27,7 +29,10 @@ final class Opciones {
             "1080p", "1440p", "Nativa (la más nítida, la más lenta)" };
     static final int[] RES_VALORES = { 0, 540, 720, 900, 1080, 1440, -1 };
 
-    static final String[] ASPECTO_NOMBRES = { "Pantalla completa", "16:9", "16:10", "3:2", "4:3" };
+    static final String[] ASPECTO_NOMBRES = { "Pantalla completa (forma nativa, sin bandas)", "16:9", "16:10", "3:2", "4:3" };
+    static final String AJUSTE = "ajuste";
+    /** how a different aspect ratio meets the screen */
+    static final String[] AJUSTE_NOMBRES = { "Bandas negras (sin deformar)", "Estirar a toda la pantalla" };
     static final float[] ASPECTO_VALORES = { 0f, 16f / 9f, 16f / 10f, 3f / 2f, 4f / 3f };
 
     static final String[] FPS_NOMBRES = { "30 FPS (ahorro de batería)", "45 FPS", "60 FPS (recomendado)", "Sin límite" };
@@ -117,6 +122,9 @@ final class Opciones {
                 .putInt(RES, mtk ? 3 : 0)               // 900p on Dimensity / Mali, else automatic
                 .putInt(ASPECTO, 0)
                 .putInt(IDIOMA, 0)
+                .putInt(AJUSTE, 0)
+                .putInt(BOTON_ATRAS, 0)
+                .putBoolean(CONTADOR_FPS, false)
                 .putInt(FPS, 2)                         // 60
                 .putInt(TEXTURAS, 0)
                 .putInt(VECTORES, 0)

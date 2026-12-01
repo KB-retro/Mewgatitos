@@ -161,7 +161,7 @@ public class Launcher extends Activity {
                         + (obbDir(this) != null ? obbDir(this).getAbsolutePath() : "Android/obb/ch.plum.mewgenics")
                         + "\n\nPartidas guardadas: " + userDir(this).getAbsolutePath()
                         + "\n\nControles: toque = clic · arrastrar = arrastrar · toque con dos dedos = clic derecho · "
-                        + "botón Atrás = menú de pausa. En combate, el primer toque en una casilla muestra el camino y el segundo lo confirma.")
+                        + "botón Atrás = menú rápido (o el menú de pausa del juego, según las opciones). En combate, el primer toque en una casilla muestra el camino y el segundo lo confirma.")
                 .setPositiveButton("Vale", null)
                 .show());
         FrameLayout.LayoutParams lpAbajo = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
@@ -177,9 +177,19 @@ public class Launcher extends Activity {
         panel.addView(opciones);
         panel.setVisibility(View.GONE);
         int ancho = Math.min(dp(520), (int) (getResources().getDisplayMetrics().widthPixels * 0.62f));
+        // capa transparente detrás del panel: tocar fuera de las opciones las cierra
+        View fuera = new View(this);
+        fuera.setBackgroundColor(Color.argb(90, 0, 0, 0));
+        fuera.setVisibility(View.GONE);
+        root.addView(fuera, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.addView(panel, new FrameLayout.LayoutParams(ancho, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END));
-        cerrarPanel = () -> panel.setVisibility(View.GONE);
-        opcionesBtn.setOnClickListener(v -> panel.setVisibility(panel.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+        cerrarPanel = () -> { panel.setVisibility(View.GONE); fuera.setVisibility(View.GONE); };
+        fuera.setOnClickListener(v -> cerrarPanel.run());
+        opcionesBtn.setOnClickListener(v -> {
+            boolean ver = panel.getVisibility() != View.VISIBLE;
+            panel.setVisibility(ver ? View.VISIBLE : View.GONE);
+            fuera.setVisibility(ver ? View.VISIBLE : View.GONE);
+        });
         panelVisible = () -> panel.getVisibility() == View.VISIBLE;
 
         setContentView(root);
@@ -298,9 +308,13 @@ public class Launcher extends Activity {
         selector(pant, "Resolución de renderizado", Opciones.RES_NOMBRES, Opciones.RES);
         nota(pant, "Menos resolución = más FPS y menos calor. La imagen se escala a toda la pantalla.");
         selector(pant, "Relación de aspecto", Opciones.ASPECTO_NOMBRES, Opciones.ASPECTO);
-        nota(pant, "4:3, 3:2 o 16:9 dejan bandas negras en pantallas más anchas.");
+        selector(pant, "Si la proporción no es la de la pantalla", Opciones.AJUSTE_NOMBRES, Opciones.AJUSTE);
+        nota(pant, "«Pantalla completa» ya usa la forma real de tu pantalla, sin bandas. Con 16:9, 4:3… elige bandas negras o estirar la imagen.");
         selector(pant, "Límite de FPS", Opciones.FPS_NOMBRES, Opciones.FPS);
         nota(pant, "La lógica del juego va a 60 por segundo: más de 60 FPS solo gasta batería.");
+        casilla(pant, "Mostrar contador de FPS", Opciones.CONTADOR_FPS);
+        selector(pant, "Botón Atrás durante el juego", Opciones.ATRAS_NOMBRES, Opciones.BOTON_ATRAS);
+        nota(pant, "El menú rápido cambia el filtro, el límite de FPS y el contador al momento, sin salir del juego.");
 
         LinearLayout graf = seccion("Gráficos");
         selector(graf, "Calidad de texturas", Opciones.TEXTURAS_NOMBRES, Opciones.TEXTURAS);
@@ -334,8 +348,8 @@ public class Launcher extends Activity {
                 .setNegativeButton("Cancelar", null)
                 .show());
         opciones.addView(rec, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView aviso = text("Los cambios se aplican la próxima vez que pulses «Jugar». Si el juego ya está abierto, "
-                + "ciérralo desde su menú («Guardar y salir al escritorio»).", 12, TENUE, false);
+        TextView aviso = text("Filtro, límite de FPS y contador se aplican al volver al juego. Resolución, proporción, "
+                + "calidad, idioma y controles necesitan reiniciar el juego (cierra desde su menú «Guardar y salir»).", 12, TENUE, false);
         aviso.setPadding(0, dp(10), 0, 0);
         aviso.setGravity(Gravity.START);
         opciones.addView(aviso);

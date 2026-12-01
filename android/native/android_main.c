@@ -108,3 +108,28 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
     w64_log("[android] game returned %d", g_rc);
     return g_rc;
 }
+
+/* ---- in-game quick menu (MewActivity): live changes and the FPS counter ---- */
+#include <jni.h>
+void w64_postfx_set(int mode, int strength);
+void w64_postfx_set_fps(int fps);
+uint64_t w64_frame_count(void);
+
+__attribute__((visibility("default"))) JNIEXPORT void JNICALL
+Java_ch_plum_mewgenics_MewActivity_nativeSetFilter(JNIEnv *env, jclass cls, jint mode, jint strength)
+{
+    (void)env; (void)cls;
+    w64_postfx_set(mode, strength);
+}
+__attribute__((visibility("default"))) JNIEXPORT void JNICALL
+Java_ch_plum_mewgenics_MewActivity_nativeSetFpsLimit(JNIEnv *env, jclass cls, jint fps)
+{
+    (void)env; (void)cls;
+    w64_postfx_set_fps(fps);
+}
+__attribute__((visibility("default"))) JNIEXPORT jlong JNICALL
+Java_ch_plum_mewgenics_MewActivity_nativeFrames(JNIEnv *env, jclass cls)
+{
+    (void)env; (void)cls;
+    return (jlong)w64_frame_count();
+}
