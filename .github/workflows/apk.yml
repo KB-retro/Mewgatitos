@@ -77,13 +77,30 @@ jobs:
           curl -fsSL --retry 4 -o "$RUNNER_TEMP/game/Mewgenics.exe" "$url"
           ls -l "$RUNNER_TEMP/game/Mewgenics.exe"
           echo "SHA-256 $(sha256sum "$RUNNER_TEMP/game/Mewgenics.exe" | cut -d' ' -f1)"
-          echo "EXE_SHA=$(sha256sum "$RUNNER_TEMP/game/Mewgenics.exe" | cut -c1-16)" >> "$GITHUB_ENV"
           want=4127cd6a792ae528bca6f65a8873dd61789591937d87656c2b586a5e30eb77ea
-          if [ "$(sha256sum "$RUNNER_TEMP/game/Mewgenics.exe" | cut -d' ' -f1)" != "$want" ]; then
-            ts=$(python3 -c "import struct,sys;d=open(sys.argv[1],'rb').read(4096);o=struct.unpack_from('<I',d,0x3c)[0];print(struct.unpack_from('<I',d,o+8)[0])" "$RUNNER_TEMP/game/Mewgenics.exe" 2>/dev/null || echo '?')
-            echo "::error::El Mewgenics.exe descargado no es la versión 1.1.21239 (tamaño $(stat -c%s "$RUNNER_TEMP/game/Mewgenics.exe") bytes, se esperan 22019072; fecha de compilación PE $ts, se espera 1788629477). Sube a Dropbox el EXE correcto."
-            exit 1
+          exe="$RUNNER_TEMP/game/Mewgenics.exe"
+          if [ "$(sha256sum "$exe" | cut -d' ' -f1)" != "$want" ]; then
+            size=$(stat -c%s "$exe")
+            ts=$(python3 -c "import struct,sys;d=open(sys.argv[1],'rb').read(4096);o=struct.unpack_from('<I',d,0x3c)[0];print(struct.unpack_from('<I',d,o+8)[0])" "$exe" 2>/dev/null || echo '?')
+            echo "Descargado: $size bytes, fecha PE $ts (se esperan 22019072 bytes y 1788629477)"
+            echo "Primeros bytes:"; head -c 16 "$exe" | od -An -tx1
+            echo "Últimos bytes:"; tail -c 300 "$exe" | od -An -c | tail -8
+            # ¿el mismo EXE con algo añadido al final o al principio?
+            if [ "$size" -gt 22019072 ]; then
+              head -c 22019072 "$exe" > "$exe.a"; tail -c 22019072 "$exe" > "$exe.b"
+              for f in "$exe.a" "$exe.b"; do
+                if [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$want" ]; then
+                  echo "Era el EXE correcto con $((size - 22019072)) bytes de más: recortado."; mv "$f" "$exe"; break
+                fi
+              done
+              rm -f "$exe.a" "$exe.b"
+            fi
+            if [ "$(sha256sum "$exe" | cut -d' ' -f1)" != "$want" ]; then
+              echo "::error::El Mewgenics.exe descargado no es la versión 1.1.21239 ($size bytes, fecha PE $ts; se esperan 22019072 bytes y 1788629477). Revisa el archivo de Dropbox."
+              exit 1
+            fi
           fi
+          echo "EXE_SHA=$(sha256sum "$exe" | cut -c1-16)" >> "$GITHUB_ENV"
 
       # Fuentes de terceros y objetos ya compilados: las siguientes compilaciones solo rehacen lo que cambió
       - uses: actions/cache@v4
