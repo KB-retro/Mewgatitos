@@ -11,13 +11,22 @@
 # el código traducido (gen/, objetos) no se guarda en la caché de Actions (los workflows de pull requests
 # de forks podrían leerla). En un repositorio privado sí se usa esa caché y las compilaciones van rápidas.
 #
-# Ejecutar: pestaña Actions → «APK» → Run workflow (o subir una etiqueta v*).
+# Se lanza sola con cada cambio de código en main (no con cambios solo de documentación), con una
+# etiqueta v*, o a mano: pestaña Actions → «APK» → Run workflow.
 name: APK
 
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     tags: ["v*"]
+    paths:
+      - "runtime/**"
+      - "android/**"
+      - "tools/**"
+      - "config/**"
+      - "host/**"
+      - ".github/workflows/apk.yml"
 
 concurrency:
   group: apk
