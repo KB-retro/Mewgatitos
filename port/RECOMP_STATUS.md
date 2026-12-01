@@ -35,6 +35,12 @@ DXT → RGBA8 decode when S3TC is missing, ES blit/caps/format fixes (`gl_es.c`)
 | Open | Odin 3 untested (secure lock screen); the native S3TC path (`W64_S3TC=1`) is known broken on ES (see fixes) |
 
 ## Fixes found on the way
+- Letterbox (Mewgatitos): the engine renders into a canvas fitted to a 16:9 design size and blits it centred
+  (16:10 → bars top/bottom, 20:9 phones → bars left/right). `0x1409B5DC0` computes the canvas from the window
+  size; it uses the design size only while the byte at +0xD9F of the global object (pointer at `0x1413C4A30`)
+  is set. `W64_NOLETTERBOX=1` clears it every frame: canvas = window shape. Host-verified at 1280x800 and
+  1600x720 (menu, save slots, map, battle tutorial HUD anchored to the edges); the main-menu backdrop is only
+  painted for 16:9, so its outer edges show the faded border of the art.
 - Galaxy Z Fold8 (Adreno 840) showed battles without floor and with fragmented scenery: its driver exposes S3TC, so DXT atlases went to the driver unchanged - but the game creates them desktop-style with `glTexImage3D(compressed internal format, NULL)`, which OpenGL ES rejects, so the atlases had no storage. On ES the runtime now always stores DXT textures as RGBA8 and decodes the blocks on upload (the path verified on Adreno 730); `W64_S3TC=1` keeps the experiment.
 - "Save and Quit to Desktop": after `main` returned, the CRT's atexit list called `0x140E3CF00` (a `lea rcx, [obj]; jmp dtor` destructor thunk) and `0x140E3E618` (an empty `ret 0`), which `plausible_code` rejected (one/two instructions before int3 padding) → FATAL unknown dispatch at exit. Such short jmp/ret sequences before padding are accepted now (additive: 4 new functions, none lost); verified on device: `main returned 0` → `ExitProcess(0)`. x87 control instructions (`fnstcw`/`fldcw`/`fnclex`, CRT setjmp/longjmp) are modelled like stmxcsr/ldmxcsr now (no more TODO log).
 - Fill rate: the game renders every frame at the surface size and stacks masks/copies in some screens (storage: 308 draws, 192 stencil masks, 2 full-screen copies per frame): 22 fps at 2960x1848. MewActivity fixes the SurfaceView buffer at <= 1920 px wide (MATCH_PARENT layout so the compositor scales it up), the runtime re-applies `ANativeWindow_setBuffersGeometry` after SDL (re)creates the EGL surface, the guest sees that size as the display mode, SDLSurface maps touches from view to buffer coordinates. Launcher option "Volle Bildschirmauflösung" turns it off.

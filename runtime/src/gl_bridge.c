@@ -205,6 +205,14 @@ static void SDL_GL_SwapWindow_(CPU *c)
     if (!g_t0) g_t0 = now;
     g_frames++;
     void w64_postfx_before_swap(SDL_Window *), w64_postfx_after_swap(void);
+    /* W64_NOLETTERBOX=1: the engine fits its canvas to a fixed 16:9 design size when the byte at
+     * +0xD9F of its global object (pointer at 0x1413C4A30, read by 0x1409B5DC0) is set; cleared,
+     * the canvas takes the window's own shape - no bars, nothing stretched */
+    {
+        static int nlb = -1;
+        if (nlb < 0) { const char *e = getenv("W64_NOLETTERBOX"); nlb = e && atoi(e) != 0; if (nlb) w64_log("[aspect] engine letterbox off"); }
+        if (nlb) { uint64_t g = rd64(0x1413C4A30ull); if (g && rd8(g + 0xD9F)) wr8(g + 0xD9F, 0); }
+    }
     w64_postfx_before_swap(w);          /* image filter pass into the window surface */
     const char *dir = getenv("W64_SHOT_DIR");
     if (dir) {

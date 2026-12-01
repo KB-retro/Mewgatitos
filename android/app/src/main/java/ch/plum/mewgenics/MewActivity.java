@@ -70,6 +70,7 @@ public class MewActivity extends SDLActivity {
         // ---- options for the runtime (read by the game thread, which starts later)
         int fps = Opciones.FPS_VALORES[Opciones.clamp(Opciones.get(this, Opciones.FPS), Opciones.FPS_VALORES.length)];
         nativeSetenv("W64_SETTINGS", Opciones.ajustesJuego(this));
+        nativeSetenv("W64_NOLETTERBOX", Opciones.flagDef(this, Opciones.SIN_FRANJAS, true) ? "1" : "0");
         int idioma = Opciones.idiomaEfectivo(this);
         if (idioma >= 0) nativeSetenv("W64_STEAM_LANG", Opciones.IDIOMA_STEAM[idioma]);
         nativeSetenv("W64_FPS_LIMIT", Integer.toString(fps));

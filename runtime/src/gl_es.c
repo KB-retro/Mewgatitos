@@ -32,6 +32,8 @@ static w64_fn thunk(const char *name)
 }
 #define DESKTOP(name) do { static w64_fn f_; if (!f_) f_ = thunk(name); f_(c); return; } while (0)
 #define HOST(var, name, type) static __typeof__(type) var; if (!var) var = (__typeof__(type))gl_host_proc(name)
+static void vplog(const char *what, int32_t a, int32_t b, int32_t c2, int32_t d);
+static void vp_backtrace(CPU *c, const char *what, int32_t w, int32_t h);
 
 /* ---------------------------------------------------------------- shaders */
 #define MAX_SH 65536
@@ -278,6 +280,7 @@ static void es_glTexStorage3D(CPU *c)
 }
 static void es_glTexStorage2D(CPU *c)
 {
+    vp_backtrace(c, "glTexStorage2D", AI(3), AI(4));
     if (!w64_gles || has_s3tc() || !is_dxt(AU(2))) DESKTOP("glTexStorage2D");
     HOST(p, "glTexStorage2D", void (*)(uint32_t, int32_t, uint32_t, int32_t, int32_t));
     p(AU(0), AI(1), 0x8058, AI(3), AI(4));
@@ -294,6 +297,8 @@ static void es_glBlitFramebuffer(CPU *c)
     HOST(gi, "glGetIntegerv", void (*)(uint32_t, int32_t *));
     HOST(ge, "glGetError", uint32_t (*)(void));
     uint32_t mask = AU(8), filter = AU(9);
+    vplog("blit-src", AI(0), AI(1), AI(2), AI(3));
+    vplog("blit-dst", AI(4), AI(5), AI(6), AI(7));
     int32_t drawfb = 0, readfb = 0;
     gi(0x8CA6 /* DRAW_FRAMEBUFFER_BINDING */, &drawfb);
     gi(0x8CAA /* READ_FRAMEBUFFER_BINDING */, &readfb);
@@ -378,6 +383,7 @@ static void log_tex_once(const char *fn, int32_t ifmt, uint32_t fmt, uint32_t ty
 }
 static void es_glTexImage2D(CPU *c)
 {
+    vp_backtrace(c, "glTexImage2D", AI(3), AI(4));
     if (!w64_gles) DESKTOP("glTexImage2D");
     HOST(p, "glTexImage2D", void (*)(uint32_t, int32_t, int32_t, int32_t, int32_t, int32_t, uint32_t, uint32_t, const void *));
     uint32_t tgt = AU(0), fmt = AU(6), type = AU(7);
@@ -487,7 +493,69 @@ static void es_glCopyTexSubImage2D(CPU *c)
     RETV();
 }
 
+/* debug: W64_VPLOG=1 logs the first distinct glViewport / glScissor / blit rectangles */
+static void vplog(const char *what, int32_t a, int32_t b, int32_t c2, int32_t d)
+{
+    static int on = -1, n;
+    static int32_t seen[64][5];
+    if (on < 0) on = getenv("W64_VPLOG") != NULL;
+    if (!on || n >= 64) return;
+    int32_t k = what[2];
+    for (int i = 0; i < n; i++) if (seen[i][0] == k && seen[i][1] == a && seen[i][2] == b && seen[i][3] == c2 && seen[i][4] == d) return;
+    seen[n][0] = k; seen[n][1] = a; seen[n][2] = b; seen[n][3] = c2; seen[n][4] = d; n++;
+    HOST(gi, "glGetIntegerv", void (*)(uint32_t, int32_t *));
+    int32_t fb = 0; gi(0x8CA6, &fb);
+    w64_log("[vp] %s %d %d %d %d (draw fb %d, frame %llu)", what, a, b, c2, d, fb, (unsigned long long)w64_frame_count());
+}
+/* debug (W64_VPLOG): guest return addresses on the stack when a 16:9 surface of h >= 600 is made */
+static void vp_backtrace(CPU *c, const char *what, int32_t w, int32_t h)
+{
+    static int on = -1, n;
+    if (on < 0) on = getenv("W64_VPLOG") != NULL;
+    if (!on || n >= 6 || h < 600 || (int64_t)w * 9 != (int64_t)h * 16) return;
+    n++;
+    char buf[1024]; size_t o = 0;
+    for (int i = 0; i < 96 && o < sizeof buf - 24; i++) {
+        uint64_t v = rd64(c->rsp + 8ull * (uint64_t)i);
+        if (v >= 0x140001000ull && v < 0x140E00000ull) o += (size_t)snprintf(buf + o, sizeof buf - o, " %llx", (unsigned long long)v);
+    }
+    w64_log("[vp] %s %dx%d from%s", what, w, h, buf);
+}
+static void es_glViewport(CPU *c)
+{
+    HOST(p, "glViewport", void (*)(int32_t, int32_t, int32_t, int32_t));
+    vplog("glViewport", AI(0), AI(1), AI(2), AI(3));
+    p(AI(0), AI(1), AI(2), AI(3));
+    RETV();
+}
+static void es_glScissor(CPU *c)
+{
+    HOST(p, "glScissor", void (*)(int32_t, int32_t, int32_t, int32_t));
+    vplog("glScissor", AI(0), AI(1), AI(2), AI(3));
+    p(AI(0), AI(1), AI(2), AI(3));
+    RETV();
+}
+
+static void es_glRenderbufferStorage(CPU *c)
+{
+    HOST(p, "glRenderbufferStorage", void (*)(uint32_t, uint32_t, int32_t, int32_t));
+    vp_backtrace(c, "glRenderbufferStorage", AI(2), AI(3));
+    p(AU(0), AU(1), AI(2), AI(3));
+    RETV();
+}
+static void es_glRenderbufferStorageMultisample(CPU *c)
+{
+    HOST(p, "glRenderbufferStorageMultisample", void (*)(uint32_t, int32_t, uint32_t, int32_t, int32_t));
+    vp_backtrace(c, "glRenderbufferStorageMultisample", AI(3), AI(4));
+    p(AU(0), AI(1), AU(2), AI(3), AI(4));
+    RETV();
+}
+
 static const w64_export_t es_exports[] = {
+    { "OPENGL32.dll", "glRenderbufferStorage", es_glRenderbufferStorage },
+    { "OPENGL32.dll", "glRenderbufferStorageMultisample", es_glRenderbufferStorageMultisample },
+    { "OPENGL32.dll", "glViewport", es_glViewport },
+    { "OPENGL32.dll", "glScissor", es_glScissor },
     { "OPENGL32.dll", "glCopyTexSubImage2D", es_glCopyTexSubImage2D },
     { "OPENGL32.dll", "glCreateShader", es_glCreateShader },
     { "OPENGL32.dll", "glPolygonMode", es_glPolygonMode },

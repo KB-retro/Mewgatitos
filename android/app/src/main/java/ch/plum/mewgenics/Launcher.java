@@ -267,7 +267,7 @@ public class Launcher extends Activity {
         cb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         cb.setButtonTintList(ColorStateList.valueOf(ACENTO));
         cb.setPadding(dp(4), dp(8), 0, dp(4));
-        cb.setChecked(Opciones.VIB_LOGROS.equals(key) ? Opciones.flagDef(this, key, true) : Opciones.flag(this, key));
+        cb.setChecked(Opciones.VIB_LOGROS.equals(key) || Opciones.SIN_FRANJAS.equals(key) ? Opciones.flagDef(this, key, true) : Opciones.flag(this, key));
         cb.setOnCheckedChangeListener((v, on) -> Opciones.prefs(this).edit().putBoolean(key, on).apply());
         card.addView(cb);
     }
@@ -312,6 +312,9 @@ public class Launcher extends Activity {
         LinearLayout pant = seccion("Pantalla");
         selector(pant, "Resolución de renderizado", Opciones.RES_NOMBRES, Opciones.RES);
         nota(pant, "Menos resolución = más FPS y menos calor. La imagen se escala a toda la pantalla.");
+        casilla(pant, "Llenar la pantalla sin franjas negras", Opciones.SIN_FRANJAS);
+        nota(pant, "El juego original encaja la imagen en 16:9 y pone franjas en pantallas de otra forma (arriba y abajo en 16:10, a los lados en móviles). "
+                + "Activado, el juego dibuja con la forma real de la pantalla: sin franjas, sin estirar y sin recortar. En el menú principal los bordes del fondo pueden verse difuminados.");
         selector(pant, "Relación de aspecto", Opciones.ASPECTO_NOMBRES, Opciones.ASPECTO);
         selector(pant, "Si la proporción no es la de la pantalla", Opciones.AJUSTE_NOMBRES, Opciones.AJUSTE);
         nota(pant, "«Automática» dibuja el juego con la forma exacta de tu pantalla (móvil, tablet o plegable): sin estirar, sin recortar y sin bandas. «Forzar» una proporción distinta obliga a elegir entre bandas negras o estirar.");

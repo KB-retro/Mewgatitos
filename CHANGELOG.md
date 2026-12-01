@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.4.0 (Mewgatitos)
+- Sin franjas negras: el motor encajaba el lienzo en 16:9 (byte +0xD9F del objeto global, leído por
+  0x1409B5DC0); el runtime lo desactiva y la imagen toma la forma de la pantalla. Opción en el lanzador.
 - Menú rápido con el botón Atrás (filtro, intensidad, límite y contador de FPS, vibración, logros, menú de
   pausa del juego) con cambios en vivo; contador de FPS opcional.
 - Logros: el runtime guarda logros y estadísticas de Steam en `files/user/logros.txt`; lista en el lanzador

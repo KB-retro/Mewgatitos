@@ -22,6 +22,8 @@ final class Opciones {
     static final String CONTADOR_FPS = "contador_fps", BOTON_ATRAS = "boton_atras";
     static final String SENS_STICK = "sens_stick", SENS_CAMARA = "sens_camara", ZONA_STICK = "zona_stick";
     static final String VIB_NIVEL = "vib_nivel", VIB_LOGROS = "vib_logros";
+    /** the original game fits its picture into 16:9 with black bars; off = the picture takes the screen's shape */
+    static final String SIN_FRANJAS = "sin_franjas";
 
     /** controller: stick sensitivity in percent (100 = the game's own) */
     static final String[] SENS_NOMBRES = { "50 %", "75 %", "100 % (original)", "125 %", "150 %", "200 %" };
@@ -156,6 +158,7 @@ final class Opciones {
                 .putInt(ZONA_STICK, 0)
                 .putInt(VIB_NIVEL, 0)
                 .putBoolean(VIB_LOGROS, true)
+                .putBoolean(SIN_FRANJAS, true)
                 .putInt(FPS, 2)                         // 60
                 .putInt(TEXTURAS, 0)
                 .putInt(VECTORES, 0)
