@@ -4,9 +4,12 @@
 #   MEW_EXE_URL        enlace de descarga directa de tu Mewgenics.exe (Dropbox: vale el enlace normal,
 #                      el workflow cambia dl=0 por dl=1)
 #   MEW_SIGN_PASSWORD  contraseña de la clave de firma cifrada en android/signing/mewgatitos.jks.enc
+#   MEW_ZIP_PASSWORD   contraseña del ZIP con el APK (la eliges tú; la escribes al abrirlo en el móvil)
 #
-# El APK contiene código del juego recompilado desde tu EXE: solo se publica como artefacto si el
-# repositorio es PRIVADO (en uno público lo podría descargar cualquiera).
+# El APK contiene código del juego recompilado desde tu EXE. En un repositorio público cualquier usuario
+# de GitHub puede descargar los artefactos, así que el APK se sube dentro de un ZIP cifrado (AES-256) y
+# el código traducido (gen/, objetos) no se guarda en la caché de Actions (los workflows de pull requests
+# de forks podrían leerla). En un repositorio privado sí se usa esa caché y las compilaciones van rápidas.
 #
 # Ejecutar: pestaña Actions → «APK» → Run workflow (o subir una etiqueta v*).
 name: APK
@@ -28,19 +31,15 @@ jobs:
       ANDROID_SDK: /usr/local/lib/android/sdk
       JOBS: 4
     steps:
-      - name: Solo en repositorios privados
-        if: ${{ !github.event.repository.private }}
-        run: |
-          echo "::error::El repositorio es público. El APK lleva código del juego recompilado: haz el repositorio privado (Settings → General → Change visibility) y vuelve a lanzar el workflow."
-          exit 1
-
       - name: Comprobar secretos
         env:
           MEW_EXE_URL: ${{ secrets.MEW_EXE_URL }}
           MEW_SIGN_PASSWORD: ${{ secrets.MEW_SIGN_PASSWORD }}
+          MEW_ZIP_PASSWORD: ${{ secrets.MEW_ZIP_PASSWORD }}
         run: |
           [ -n "$MEW_EXE_URL" ] || { echo "::error::Falta el secreto MEW_EXE_URL"; exit 1; }
           [ -n "$MEW_SIGN_PASSWORD" ] || { echo "::error::Falta el secreto MEW_SIGN_PASSWORD"; exit 1; }
+          [ -n "$MEW_ZIP_PASSWORD" ] || { echo "::error::Falta el secreto MEW_ZIP_PASSWORD"; exit 1; }
 
       - uses: actions/checkout@v4
 
@@ -76,6 +75,7 @@ jobs:
           path: third_party
           key: thirdparty-${{ hashFiles('tools/fetch_deps.sh', 'tools/patches/**') }}
       - uses: actions/cache@v4
+        if: ${{ github.event.repository.private }}
         with:
           path: |
             gen
@@ -102,12 +102,19 @@ jobs:
         if: failure()
         run: tail -60 work/android_build.log 2>/dev/null || true
 
+      - name: ZIP cifrado con el APK
+        env:
+          MEW_ZIP_PASSWORD: ${{ secrets.MEW_ZIP_PASSWORD }}
+        run: |
+          command -v 7z > /dev/null || sudo apt-get install -y -q p7zip-full
+          cd out && 7z a -tzip -mem=AES256 -p"$MEW_ZIP_PASSWORD" Mewgenics-APK.zip *.apk > /dev/null && rm -f *.apk && ls -l
+
       - uses: actions/upload-artifact@v4
         with:
-          name: Mewgenics-APK
-          path: out/*.apk
-          retention-days: 30
+          name: Mewgenics-APK-cifrado
+          path: out/Mewgenics-APK.zip
+          retention-days: 14
 
       - name: Limpiar
         if: always()
-        run: rm -f "$RUNNER_TEMP/mewgatitos.jks" "$RUNNER_TEMP/game/Mewgenics.exe" ref/Mewgenics.exe
+        run: rm -rf "$RUNNER_TEMP/mewgatitos.jks" "$RUNNER_TEMP/game" ref gen build/android android/app/src/main/jniLibs
