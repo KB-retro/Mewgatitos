@@ -75,6 +75,13 @@ jobs:
           url=$(printf '%s' "$MEW_EXE_URL" | sed -e 's/dl=0/dl=1/')
           case "$url" in *dropbox.com*) case "$url" in *dl=1*) ;; *\?*) url="$url&dl=1" ;; *) url="$url?dl=1" ;; esac ;; esac
           curl -fsSL --retry 4 -o "$RUNNER_TEMP/game/Mewgenics.exe" "$url"
+          # Enlace de una carpeta de Dropbox: llega un ZIP con el EXE dentro
+          if [ "$(head -c 2 "$RUNNER_TEMP/game/Mewgenics.exe")" = "PK" ]; then
+            echo "Dropbox entregó un ZIP (enlace de carpeta): extrayendo Mewgenics.exe"
+            mv "$RUNNER_TEMP/game/Mewgenics.exe" "$RUNNER_TEMP/game/dl.zip"
+            python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); n=[i for i in z.namelist() if i.lower().rsplit('/',1)[-1]=='mewgenics.exe']; assert n, 'el ZIP no contiene Mewgenics.exe: %s' % z.namelist(); open(sys.argv[2],'wb').write(z.read(n[0]))" "$RUNNER_TEMP/game/dl.zip" "$RUNNER_TEMP/game/Mewgenics.exe"
+            rm -f "$RUNNER_TEMP/game/dl.zip"
+          fi
           ls -l "$RUNNER_TEMP/game/Mewgenics.exe"
           echo "SHA-256 $(sha256sum "$RUNNER_TEMP/game/Mewgenics.exe" | cut -d' ' -f1)"
           want=4127cd6a792ae528bca6f65a8873dd61789591937d87656c2b586a5e30eb77ea
