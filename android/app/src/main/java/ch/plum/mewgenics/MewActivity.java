@@ -54,12 +54,14 @@ public class MewActivity extends SDLActivity {
     static native void nativeSetFilter(int mode, int strength);
     static native void nativeSetFpsLimit(int fps);
     static native long nativeFrames();
+    static native String nativePopAchievement();
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Surface frameRateSurface;
     private TextView fpsView;
     private FrameLayout menu;
     private long fpsFrames, fpsTime;
+    private TextView banner;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -75,7 +77,12 @@ public class MewActivity extends SDLActivity {
         nativeSetenv("W64_POSTFX", filtro + ":" + Opciones.get(this, Opciones.FILTRO_FUERZA));
         if (Opciones.flag(this, Opciones.NUCLEOS)) nativeSetenv("W64_BIGCORES", "1");
         if (Opciones.flag(this, Opciones.PULSACION_LARGA)) nativeSetenv("W64_TOUCH_LONGPRESS_MS", "550");
-        SDLSurface.sHaptic = Opciones.flag(this, Opciones.VIBRACION);
+        SDLSurface.sHaptic = false;
+        SDLSurface.sOnTouchDown = () -> Logros.vibrar(this, Opciones.vibracion(this), 12);
+        // controller sticks
+        nativeSetenv("W64_STICK_SENS", Integer.toString(Opciones.SENS_VALORES[Opciones.clamp(Opciones.get(this, Opciones.SENS_STICK), Opciones.SENS_VALORES.length)]));
+        nativeSetenv("W64_CAM_SENS", Integer.toString(Opciones.SENS_VALORES[Opciones.clamp(Opciones.get(this, Opciones.SENS_CAMARA), Opciones.SENS_VALORES.length)]));
+        nativeSetenv("W64_STICK_DEADZONE", Integer.toString(Opciones.ZONA_STICK_VALORES[Opciones.clamp(Opciones.get(this, Opciones.ZONA_STICK), Opciones.ZONA_STICK_VALORES.length)]));
         if (Opciones.flag(this, Opciones.SOSTENIDO) && Build.VERSION.SDK_INT >= 24) {
             PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
             if (pm != null && pm.isSustainedPerformanceModeSupported()) getWindow().setSustainedPerformanceMode(true);
@@ -153,7 +160,42 @@ public class MewActivity extends SDLActivity {
         lpf.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
         lpf.leftMargin = dp(8); lpf.topMargin = dp(8);
         if (mLayout != null) mLayout.addView(fpsView, lpf);
+
+        // ---- achievement banner (top centre)
+        banner = new TextView(this);
+        banner.setTextColor(Color.rgb(30, 20, 10));
+        banner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        banner.setTypeface(Typeface.DEFAULT_BOLD);
+        banner.setBackground(fondo(ACENTO, 14));
+        banner.setPadding(dp(16), dp(8), dp(16), dp(8));
+        banner.setVisibility(View.GONE);
+        RelativeLayout.LayoutParams lpb = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpb.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        lpb.addRule(RelativeLayout.CENTER_HORIZONTAL);
+        lpb.topMargin = dp(12);
+        if (mLayout != null) mLayout.addView(banner, lpb);
     }
+
+    // ---------------------------------------------------------------- achievements: banner
+    private final Runnable tickLogros = new Runnable() {
+        @Override public void run() {
+            String n = null;
+            try { n = nativePopAchievement(); } catch (UnsatisfiedLinkError ignored) { }
+            if (n != null && banner != null) {
+                banner.setText("🏆  ¡Logro desbloqueado!  " + Logros.bonito(n));
+                banner.setVisibility(View.VISIBLE);
+                banner.bringToFront();
+                if (Opciones.flagDef(MewActivity.this, Opciones.VIB_LOGROS, true))
+                    Logros.vibrar(MewActivity.this, Math.max(2, Opciones.vibracion(MewActivity.this)), 220);
+                ui.removeCallbacks(ocultarBanner);
+                ui.postDelayed(ocultarBanner, 4500);
+                if (menu != null && listaLogros != null) Logros.rellenar(MewActivity.this, listaLogros, TEXTO, TENUE, ACENTO);
+            }
+            ui.postDelayed(this, 1000);
+        }
+    };
+    private final Runnable ocultarBanner = () -> { if (banner != null) banner.setVisibility(View.GONE); };
+    private LinearLayout listaLogros;
 
     private int dp(float v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
 
@@ -182,10 +224,13 @@ public class MewActivity extends SDLActivity {
     @Override protected void onResume() {
         super.onResume();
         if (mSurface != null) aplicarEnVivo();
+        ui.removeCallbacks(tickLogros);
+        ui.postDelayed(tickLogros, 1000);
     }
 
     @Override protected void onPause() {
         ui.removeCallbacks(tickFps);
+        ui.removeCallbacks(tickLogros);
         super.onPause();
     }
 
@@ -360,8 +405,29 @@ public class MewActivity extends SDLActivity {
         cb.setOnCheckedChangeListener((v, on) -> { Opciones.prefs(this).edit().putBoolean(Opciones.CONTADOR_FPS, on).apply(); mostrarFps(on); });
         p.addView(cb);
 
+        p.addView(etiqueta("Vibración"));
+        p.addView(lista(Opciones.VIB_NOMBRES, Opciones.vibracion(this), pos -> {
+            Opciones.prefs(this).edit().putInt(Opciones.VIB_NIVEL, pos).apply();
+            Logros.vibrar(this, pos, 40);
+        }));
+
+        Button verLogros = boton("🏆  Logros", false);
+        LinearLayout.LayoutParams lpl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpl.topMargin = dp(14);
+        p.addView(verLogros, lpl);
+        listaLogros = new LinearLayout(this);
+        listaLogros.setOrientation(LinearLayout.VERTICAL);
+        listaLogros.setPadding(0, dp(10), 0, 0);
+        listaLogros.setVisibility(View.GONE);
+        p.addView(listaLogros);
+        verLogros.setOnClickListener(v -> {
+            boolean ver = listaLogros.getVisibility() != View.VISIBLE;
+            if (ver) Logros.rellenar(this, listaLogros, TEXTO, TENUE, ACENTO);
+            listaLogros.setVisibility(ver ? View.VISIBLE : View.GONE);
+        });
+
         TextView nota = new TextView(this);
-        nota.setText("Los cambios se aplican al momento y se guardan. Resolución, proporción y calidad se cambian en el lanzador.");
+        nota.setText("Los cambios se aplican al momento y se guardan. Resolución, proporción, calidad y mando se cambian en el lanzador.");
         nota.setTextColor(TENUE);
         nota.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         nota.setPadding(0, dp(10), 0, 0);
@@ -370,7 +436,9 @@ public class MewActivity extends SDLActivity {
         ScrollView sv = new ScrollView(this);
         sv.addView(p);
         int ancho = Math.min(dp(460), (int) (getResources().getDisplayMetrics().widthPixels * 0.8f));
-        menu.addView(sv, new FrameLayout.LayoutParams(ancho, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        FrameLayout.LayoutParams lpm = new FrameLayout.LayoutParams(ancho, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        lpm.topMargin = dp(16); lpm.bottomMargin = dp(16);
+        menu.addView(sv, lpm);
         menu.setVisibility(View.GONE);
         mLayout.addView(menu, new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }

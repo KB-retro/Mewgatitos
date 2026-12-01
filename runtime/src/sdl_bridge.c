@@ -426,6 +426,43 @@ static int touch_filter_inner(SDL_Event *e)
     return 1;
 }
 
+
+/* ------------------------------------------------------------------ controller sticks */
+/* The game moves its cursor with the left stick and the camera with the right one, at a fixed
+ * speed. Launcher options scale what it reads (W64_STICK_SENS / W64_CAM_SENS in percent, 100 =
+ * unchanged; above 100 the top speed is reached with less deflection) and add a dead zone
+ * (W64_STICK_DEADZONE, percent of the travel) against drifting sticks. Triggers are untouched. */
+static int g_sens[2] = { -1, -1 }, g_dead = -1;
+static Sint16 stick_axis(int axis, Sint16 v)
+{
+    if (g_dead < 0) {
+        const char *e;
+        g_sens[0] = (e = getenv("W64_STICK_SENS")) ? atoi(e) : 100;
+        g_sens[1] = (e = getenv("W64_CAM_SENS")) ? atoi(e) : 100;
+        g_dead = (e = getenv("W64_STICK_DEADZONE")) ? atoi(e) : 0;
+        if (g_dead < 0 || g_dead > 60) g_dead = 0;
+        if (g_sens[0] != 100 || g_sens[1] != 100 || g_dead) w64_log("[pad] stick sensitivity %d %%, camera %d %%, dead zone %d %%", g_sens[0], g_sens[1], g_dead);
+    }
+    if (axis < 0 || axis > 3) return v;
+    int s = g_sens[axis >= 2];
+    if (s == 100 && !g_dead) return v;
+    float n = v / 32767.0f, a = n < 0 ? -n : n, dz = g_dead / 100.0f;
+    if (a <= dz) return 0;
+    a = (a - dz) / (1.0f - dz) * (float)s / 100.0f;
+    if (a > 1.0f) a = 1.0f;
+    return (Sint16)((n < 0 ? -a : a) * 32767.0f);
+}
+static void SDL_GetGamepadAxis_(CPU *c)
+{
+    Sint16 r = SDL_GetGamepadAxis((SDL_Gamepad *)(uintptr_t)A(0), (SDL_GamepadAxis)A(1));
+    RET((uint64_t)(int64_t)stick_axis((int)AI(1), r));
+}
+static void SDL_GetJoystickAxis_(CPU *c)
+{
+    Sint16 r = SDL_GetJoystickAxis((SDL_Joystick *)(uintptr_t)A(0), (int)A(1));
+    RET((uint64_t)(int64_t)stick_axis((int)AI(1), r));
+}
+
 static uint64_t g_polls, g_events;
 uint64_t w64_frame_count(void);
 
@@ -488,6 +525,8 @@ static void SDL_PollEvent_(CPU *c)
     g_polls++;
     if (r) {
         g_events++;
+        if (e->type == SDL_EVENT_GAMEPAD_AXIS_MOTION) e->gaxis.value = stick_axis(e->gaxis.axis, e->gaxis.value);
+        else if (e->type == SDL_EVENT_JOYSTICK_AXIS_MOTION) e->jaxis.value = stick_axis(e->jaxis.axis, e->jaxis.value);
         if (g_touch) track_mouse(e);
         if (w64_trace) w64_log("[ev] type %#x", e->type);
         if (e->type >= SDL_EVENT_TERMINATING && e->type <= SDL_EVENT_DID_ENTER_FOREGROUND) w64_log("[ev] app lifecycle event %#x", e->type);
@@ -773,6 +812,8 @@ static const w64_export_t sdl_exports[] = {
     { "w64sdl.dll", "SDL_GetCPUCacheLineSize", SDL_GetCPUCacheLineSize_ },
     { "w64sdl.dll", "SDL_GetSIMDAlignment", SDL_GetSIMDAlignment_ },
     { "w64sdl.dll", "SDL_GL_SetAttribute", SDL_GL_SetAttribute_ },
+    { "w64sdl.dll", "SDL_GetGamepadAxis", SDL_GetGamepadAxis_ },
+    { "w64sdl.dll", "SDL_GetJoystickAxis", SDL_GetJoystickAxis_ },
     { "w64sdl.dll", "SDL_GL_CreateContext", SDL_GL_CreateContext_ },
     { "w64sdl.dll", "SDL_GL_MakeCurrent", SDL_GL_MakeCurrent_ },
     { "w64sdl.dll", "SDL_GL_GetProcAddress", SDL_GL_GetProcAddress_ },

@@ -142,6 +142,8 @@ public class Launcher extends Activity {
         Button opcionesBtn = boton("⚙  Opciones", false);
         importBtn = boton("Importar datos", false);
         Button ayuda = boton("?", false);
+        Button logros = boton("🏆", false);
+        logros.setOnClickListener(v -> mostrarLogros());
         LinearLayout.LayoutParams lpB = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         lpB.leftMargin = dp(10);
         fila.addView(opcionesBtn, lpB);
@@ -151,6 +153,9 @@ public class Launcher extends Activity {
         LinearLayout.LayoutParams lpA = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpA.leftMargin = dp(10);
         fila.addView(ayuda, lpA);
+        LinearLayout.LayoutParams lpL = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpL.leftMargin = dp(10);
+        fila.addView(logros, lpL);
         abajo.addView(fila);
         importBtn.setOnClickListener(v -> pickFolder());
         ayuda.setOnClickListener(v -> new AlertDialog.Builder(this)
@@ -243,7 +248,7 @@ public class Launcher extends Activity {
         sp.setPopupBackgroundDrawable(fondo(TARJETA, 10));
         sp.setBackground(fondo(Color.rgb(52, 42, 66), 10));
         sp.setPadding(dp(8), dp(6), dp(8), dp(6));
-        sp.setSelection(Opciones.clamp(Opciones.get(this, key), nombres.length));
+        sp.setSelection(Opciones.clamp(Opciones.VIB_NIVEL.equals(key) ? Opciones.vibracion(this) : Opciones.get(this, key), nombres.length));
         sp.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
                 Opciones.prefs(Launcher.this).edit().putInt(key, pos).apply();
@@ -262,7 +267,7 @@ public class Launcher extends Activity {
         cb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         cb.setButtonTintList(ColorStateList.valueOf(ACENTO));
         cb.setPadding(dp(4), dp(8), 0, dp(4));
-        cb.setChecked(Opciones.flag(this, key));
+        cb.setChecked(Opciones.VIB_LOGROS.equals(key) ? Opciones.flagDef(this, key, true) : Opciones.flag(this, key));
         cb.setOnCheckedChangeListener((v, on) -> Opciones.prefs(this).edit().putBoolean(key, on).apply());
         card.addView(cb);
     }
@@ -333,7 +338,20 @@ public class Launcher extends Activity {
         selector(ctrl, "Asistente de confirmación", Opciones.ASISTENTE_NOMBRES, Opciones.ASISTENTE);
         nota(ctrl, "El segundo toque para confirmar un movimiento cae exactamente en la casilla del primero si está cerca.");
         casilla(ctrl, "Mantener pulsado = clic derecho", Opciones.PULSACION_LARGA);
-        casilla(ctrl, "Vibrar al tocar", Opciones.VIBRACION);
+        selector(ctrl, "Vibración (al tocar y al desbloquear logros)", Opciones.VIB_NOMBRES, Opciones.VIB_NIVEL);
+        casilla(ctrl, "Vibrar al desbloquear un logro", Opciones.VIB_LOGROS);
+
+        LinearLayout mando = seccion("Mando");
+        nota(mando, "El juego se puede jugar con mando (Bluetooth o USB): el stick izquierdo mueve el cursor y el derecho la cámara.");
+        selector(mando, "Sensibilidad del cursor (stick izquierdo)", Opciones.SENS_NOMBRES, Opciones.SENS_STICK);
+        selector(mando, "Sensibilidad de la cámara (stick derecho)", Opciones.SENS_NOMBRES, Opciones.SENS_CAMARA);
+        selector(mando, "Zona muerta de los sticks", Opciones.ZONA_STICK_NOMBRES, Opciones.ZONA_STICK);
+        nota(mando, "Más sensibilidad = el cursor llega antes a su velocidad máxima. La zona muerta evita que el cursor se mueva solo con mandos gastados.");
+
+        LinearLayout logr = seccion("Logros");
+        Button verLogros = boton("🏆  Ver logros desbloqueados", false);
+        verLogros.setOnClickListener(v -> mostrarLogros());
+        logr.addView(verLogros);
 
         LinearLayout rend = seccion("Rendimiento");
         casilla(rend, "Usar solo los núcleos de alto rendimiento", Opciones.NUCLEOS);
@@ -353,6 +371,21 @@ public class Launcher extends Activity {
         aviso.setPadding(0, dp(10), 0, 0);
         aviso.setGravity(Gravity.START);
         opciones.addView(aviso);
+    }
+
+    private void mostrarLogros() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(dp(20), dp(14), dp(20), dp(8));
+        Logros.rellenar(this, l, TEXTO, TENUE, ACENTO);
+        ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(TARJETA);
+        sv.addView(l);
+        new AlertDialog.Builder(this)
+                .setTitle("Logros")
+                .setView(sv)
+                .setPositiveButton("Cerrar", null)
+                .show();
     }
 
     @Override public void onBackPressed() {

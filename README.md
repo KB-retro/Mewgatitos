@@ -29,7 +29,15 @@ Este proyecto parte del port original y añade:
     modo nocturno y nitidez + colores vivos, con intensidad ajustable.
   - **Controles táctiles**: zona muerta, asistente de confirmación, mantener pulsado = clic derecho y
     vibración al tocar.
+  - **Mando**: sensibilidad del cursor (stick izquierdo) y de la cámara (stick derecho), zona muerta.
+  - **Vibración**: desactivada, suave, media o fuerte (al tocar y al desbloquear logros).
   - **Rendimiento**: usar solo los núcleos rápidos y modo de rendimiento sostenido.
+  - Contador de FPS opcional sobre el juego.
+- **Menú rápido con el botón Atrás** durante el juego: filtro e intensidad, límite de FPS, contador de FPS,
+  vibración, logros y acceso al menú de pausa del juego; los cambios se aplican al momento.
+- **Logros**: no hay Steam en Android, así que el runtime guarda en el teléfono los logros que desbloquea el
+  juego (y las estadísticas de las que dependen). Se ven en el lanzador (🏆) y en el menú rápido, y aparece
+  un aviso al desbloquear uno.
   - Botón «Restaurar valores recomendados», con un perfil propio para **MediaTek Dimensity** (por ejemplo,
     el Dimensity 8300): 900p, 60 FPS, filtro de nitidez y núcleos rápidos.
 - **Táctil más preciso para combates por casillas**:

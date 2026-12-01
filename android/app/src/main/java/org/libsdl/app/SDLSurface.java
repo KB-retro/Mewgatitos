@@ -223,6 +223,8 @@ public class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
     static float sViewToSurfaceX = 1.0f, sViewToSurfaceY = 1.0f;
     /** Mewgenics launcher option: short vibration when a finger touches the screen. */
     public static boolean sHaptic = false;
+    /** Called on every finger down when set (the vibration with the chosen strength). */
+    public static Runnable sOnTouchDown = null;
     static float toSurfaceX(float x) { return x * sViewToSurfaceX; }
 
     @Override
@@ -268,8 +270,10 @@ public class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
 
         if (action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_POINTER_DOWN)
             i = event.getActionIndex();
-        if (sHaptic && (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN))
-            v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            if (sOnTouchDown != null) sOnTouchDown.run();
+            else if (sHaptic) v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+        }
 
         do {
             int toolType = event.getToolType(i);

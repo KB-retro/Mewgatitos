@@ -20,6 +20,17 @@ final class Opciones {
     static final String NUCLEOS = "nucleos_rapidos", SOSTENIDO = "rendimiento_sostenido";
     static final String IDIOMA = "idioma";
     static final String CONTADOR_FPS = "contador_fps", BOTON_ATRAS = "boton_atras";
+    static final String SENS_STICK = "sens_stick", SENS_CAMARA = "sens_camara", ZONA_STICK = "zona_stick";
+    static final String VIB_NIVEL = "vib_nivel", VIB_LOGROS = "vib_logros";
+
+    /** controller: stick sensitivity in percent (100 = the game's own) */
+    static final String[] SENS_NOMBRES = { "50 %", "75 %", "100 % (original)", "125 %", "150 %", "200 %" };
+    static final int[] SENS_VALORES = { 50, 75, 100, 125, 150, 200 };
+    static final String[] ZONA_STICK_NOMBRES = { "Ninguna", "5 %", "10 % (mandos con deriva)", "15 %", "20 %" };
+    static final int[] ZONA_STICK_VALORES = { 0, 5, 10, 15, 20 };
+    /** vibration strength (amplitude 1..255) */
+    static final String[] VIB_NOMBRES = { "Desactivada", "Suave", "Media", "Fuerte" };
+    static final int[] VIB_AMPLITUD = { 0, 60, 140, 255 };
     static final String[] ATRAS_NOMBRES = { "Abre el menú rápido (filtros, FPS…)", "Abre el menú de pausa del juego" };
     static final String CONFIGURADO = "configurado_v1";
 
@@ -100,7 +111,22 @@ final class Opciones {
         aplicarRecomendados(c);
         if (full) p.edit().putInt(RES, RES_VALORES.length - 1).apply();
     }
-    static int get(Context c, String key) { asegurar(c); return prefs(c).getInt(key, 0); }
+    static int get(Context c, String key) { asegurar(c); return prefs(c).getInt(key, porDefecto(key)); }
+    /** defaults for options added after the first configuration (older installs lack the key) */
+    private static int porDefecto(String key) {
+        switch (key) {
+            case SENS_STICK: case SENS_CAMARA: return 2;          // 100 %
+            default: return 0;
+        }
+    }
+    static boolean flagDef(Context c, String key, boolean def) { asegurar(c); return prefs(c).getBoolean(key, def); }
+    /** vibration level; the old on/off option counts as "media" */
+    static int vibracion(Context c) {
+        asegurar(c);
+        SharedPreferences p = prefs(c);
+        if (p.contains(VIB_NIVEL)) return clamp(p.getInt(VIB_NIVEL, 0), VIB_NOMBRES.length);
+        return p.getBoolean(VIBRACION, false) ? 2 : 0;
+    }
     static boolean flag(Context c, String key) { asegurar(c); return prefs(c).getBoolean(key, false); }
 
     /** MediaTek (Dimensity) and other Mali GPUs get a lighter preset than Snapdragon/Adreno. */
@@ -125,6 +151,11 @@ final class Opciones {
                 .putInt(AJUSTE, 0)
                 .putInt(BOTON_ATRAS, 0)
                 .putBoolean(CONTADOR_FPS, false)
+                .putInt(SENS_STICK, 2)
+                .putInt(SENS_CAMARA, 2)
+                .putInt(ZONA_STICK, 0)
+                .putInt(VIB_NIVEL, 0)
+                .putBoolean(VIB_LOGROS, true)
                 .putInt(FPS, 2)                         // 60
                 .putInt(TEXTURAS, 0)
                 .putInt(VECTORES, 0)

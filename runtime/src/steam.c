@@ -68,6 +68,138 @@ static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static uint64_t g_seen[1024];
 static int g_nseen;
 
+
+/* ---- achievements and stats (ISteamUserStats013) ----
+ * There is no Steam on the device: achievements the game unlocks and the stats it keeps (some
+ * achievements count over many runs) are stored in <user dir>/logros.txt, one per line:
+ *   A <api name> <unix time>      unlocked achievement
+ *   S <api name> <hex 32-bit>     stat (int32 or float bits, the game reads them as it wrote them)
+ * The launcher and the in-game quick menu read this file; new unlocks are also queued for the
+ * in-game banner (w64_steam_pop_unlock). */
+#define MAX_ACH 512
+typedef struct { char name[96]; uint32_t v; int kind; } ach_t;   /* kind 'A' / 'S' */
+static ach_t g_ach[MAX_ACH];
+static int g_nach = -1;
+static char g_newq[8][96];
+static int g_newn;
+static pthread_mutex_t g_ach_mu = PTHREAD_MUTEX_INITIALIZER;
+
+static void ach_path(char *p, size_t n) { snprintf(p, n, "%s/logros.txt", w64_userdir); }
+static void ach_load(void)
+{
+    if (g_nach >= 0) return;
+    g_nach = 0;
+    char p[1200];
+    ach_path(p, sizeof p);
+    FILE *f = fopen(p, "r");
+    if (!f) return;
+    char kind, name[96];
+    unsigned long long v;
+    while (g_nach < MAX_ACH && fscanf(f, " %c %95s %llx", &kind, name, &v) == 3) {
+        if (kind != 'A' && kind != 'S') continue;
+        g_ach[g_nach].kind = kind;
+        snprintf(g_ach[g_nach].name, sizeof g_ach[g_nach].name, "%s", name);
+        g_ach[g_nach].v = (uint32_t)v;
+        g_nach++;
+    }
+    fclose(f);
+}
+static void ach_save(void)
+{
+    char p[1200], t[1210];
+    ach_path(p, sizeof p);
+    snprintf(t, sizeof t, "%s.tmp", p);
+    FILE *f = fopen(t, "w");
+    if (!f) return;
+    for (int i = 0; i < g_nach; i++)
+        fprintf(f, "%c %s %x\n", g_ach[i].kind, g_ach[i].name, (unsigned)g_ach[i].v);
+    fclose(f);
+    rename(t, p);
+}
+static ach_t *ach_find(int kind, const char *name)
+{
+    for (int i = 0; i < g_nach; i++) if (g_ach[i].kind == kind && !strcmp(g_ach[i].name, name)) return &g_ach[i];
+    return NULL;
+}
+static int ach_name_ok(const char *n) { return n && *n && strlen(n) < 96 && !strpbrk(n, " \t\r\n"); }
+
+/* the in-game banner: next achievement unlocked since the last call, "" if none */
+int w64_steam_pop_unlock(char *out, int cap)
+{
+    pthread_mutex_lock(&g_ach_mu);
+    int r = 0;
+    if (g_newn > 0) {
+        snprintf(out, (size_t)cap, "%s", g_newq[0]);
+        memmove(g_newq, g_newq + 1, sizeof g_newq[0] * (size_t)(g_newn - 1));
+        g_newn--;
+        r = 1;
+    } else if (cap > 0) out[0] = 0;
+    pthread_mutex_unlock(&g_ach_mu);
+    return r;
+}
+
+/* vtable (MSVC lists overloads in reverse): 0 GetStat(float*) 1 GetStat(int32*) 2 SetStat(float)
+ * 3 SetStat(int32) 4 UpdateAvgRateStat 5 GetAchievement 6 SetAchievement 7 ClearAchievement
+ * 8 GetAchievementAndUnlockTime 9 StoreStats 10 GetAchievementIcon 11 GetAchievementDisplayAttribute
+ * 12 IndicateAchievementProgress 13 GetNumAchievements 14 GetAchievementName */
+static int userstats(CPU *c, int k, uint64_t *r)
+{
+    const char *name = c->rdx ? (const char *)(uintptr_t)c->rdx : NULL;
+    if (k > 12 || k == 10 || k == 11) return 0;
+    if (k == 9 || k == 4 || k == 12) { *r = 1; return 1; }           /* StoreStats, UpdateAvgRateStat, progress */
+    if (!ach_name_ok(name)) { *r = 0; return 1; }
+    pthread_mutex_lock(&g_ach_mu);
+    ach_load();
+    ach_t *a;
+    switch (k) {
+    case 0: case 1:                                                   /* GetStat: unknown stats read as 0 */
+        a = ach_find('S', name);
+        if (c->r8) wr32(c->r8, a ? a->v : 0);
+        *r = 1;
+        break;
+    case 2: case 3: {                                                 /* SetStat */
+        uint32_t v = k == 2 ? c->xmm[2].u32[0] : (uint32_t)c->r8;
+        a = ach_find('S', name);
+        if (!a && g_nach < MAX_ACH) { a = &g_ach[g_nach++]; a->kind = 'S'; snprintf(a->name, sizeof a->name, "%s", name); a->v = ~v; }
+        if (a && a->v != v) { a->v = v; ach_save(); }
+        *r = 1;
+        break;
+    }
+    case 5:                                                           /* GetAchievement(name, bool*) */
+        if (c->r8) wr8(c->r8, ach_find('A', name) ? 1 : 0);
+        *r = 1;
+        break;
+    case 8:                                                           /* ...AndUnlockTime(name, bool*, uint32*) */
+        a = ach_find('A', name);
+        if (c->r8) wr8(c->r8, a ? 1 : 0);
+        if (c->r9) wr32(c->r9, a ? a->v : 0);
+        *r = 1;
+        break;
+    case 6:                                                           /* SetAchievement */
+        if (!ach_find('A', name) && g_nach < MAX_ACH) {
+            a = &g_ach[g_nach++];
+            a->kind = 'A';
+            snprintf(a->name, sizeof a->name, "%s", name);
+            a->v = (uint32_t)time(NULL);
+            ach_save();
+            if (g_newn < 8) snprintf(g_newq[g_newn++], sizeof g_newq[0], "%s", name);
+            w64_log("[steam] achievement unlocked: %s", name);
+        }
+        *r = 1;
+        break;
+    case 7:                                                           /* ClearAchievement */
+        a = ach_find('A', name);
+        if (a) { *a = g_ach[--g_nach]; ach_save(); }
+        *r = 1;
+        break;
+    default:
+        pthread_mutex_unlock(&g_ach_mu);
+        return 0;
+    }
+    pthread_mutex_unlock(&g_ach_mu);
+    return 1;
+}
+
 static void method(CPU *c)
 {
     const char *n = w64_current_hostfn();       /* "SteamUser023#5" */
@@ -109,8 +241,14 @@ static void method(CPU *c)
         else if (k == 19) r = 1;                              /* BIsAppInstalled */
         else if (k == 20) sret = 1;                           /* GetAppOwner */
     }
+    else if (!strncmp(ifn, "STEAMUSERSTATS_INTERFACE_VERSION", 32)) {
+        userstats(c, k, &r);
+        if (k == 6 || k == 2 || k == 3) dup = 0;              /* log every unlock / stat call name below */
+    }
     if (sret) { wr64(c->rdx, steamid); r = c->rdx; }
-    if (!dup) w64_log("[steam] %s (rdx %#llx r8 %#llx) -> %#llx%s", n, (unsigned long long)c->rdx, (unsigned long long)c->r8,
+    if (!dup && !strncmp(ifn, "STEAMUSERSTATS", 14) && c->rdx && k <= 8)
+        w64_log("[steam] %s(%.80s)", n, (const char *)(uintptr_t)c->rdx);
+    else if (!dup) w64_log("[steam] %s (rdx %#llx r8 %#llx) -> %#llx%s", n, (unsigned long long)c->rdx, (unsigned long long)c->r8,
                       (unsigned long long)r, sret ? " (CSteamID via rdx)" : "");
     RET(r);
 }

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 (Mewgatitos)
+- Menú rápido con el botón Atrás (filtro, intensidad, límite y contador de FPS, vibración, logros, menú de
+  pausa del juego) con cambios en vivo; contador de FPS opcional.
+- Logros: el runtime guarda logros y estadísticas de Steam en `files/user/logros.txt`; lista en el lanzador
+  y en el menú rápido, aviso y vibración al desbloquear.
+- Mando: sensibilidad del stick izquierdo (cursor) y derecho (cámara), zona muerta.
+- Vibración con intensidad ajustable.
+- Proporción distinta de la pantalla: bandas negras o estirar; tocar fuera del panel de opciones lo cierra.
+- Filtro CRT: ahora sí dibuja las líneas de escaneo.
+
+
 ## 0.3.0 (Mewgatitos) — 2026-11-30
 - Lanzador en español con opciones: resolución de renderizado, relación de aspecto (16:9, 16:10, 3:2, 4:3),
   límite de FPS, calidad de texturas / formas vectoriales / antialiasing, filtros de imagen (nitidez, FXAA,

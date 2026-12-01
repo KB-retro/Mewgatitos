@@ -133,3 +133,14 @@ Java_ch_plum_mewgenics_MewActivity_nativeFrames(JNIEnv *env, jclass cls)
     (void)env; (void)cls;
     return (jlong)w64_frame_count();
 }
+
+/* next achievement unlocked since the last call (for the in-game banner), or null */
+int w64_steam_pop_unlock(char *out, int cap);
+__attribute__((visibility("default"))) JNIEXPORT jstring JNICALL
+Java_ch_plum_mewgenics_MewActivity_nativePopAchievement(JNIEnv *env, jclass cls)
+{
+    (void)cls;
+    char n[128];
+    if (!w64_steam_pop_unlock(n, sizeof n)) return NULL;
+    return (*env)->NewStringUTF(env, n);
+}
