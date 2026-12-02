@@ -100,11 +100,11 @@ final class Logros {
         for (LogrosSteam.Info i : todos) if (!porApi.containsKey(i.api)) orden.add(i);
         for (LogrosSteam.Info i : orden) {
             Logro l = porApi.get(i.api);
-            String pct = String.format(Locale.getDefault(), "%.1f %% de jugadores", i.pct);
             boolean secreto = i.oculto && l == null;              // hidden until unlocked, like on Steam
             String titulo = secreto ? "Logro oculto" : i.titulo;
-            String desc = secreto ? "Se revela al desbloquearlo" : i.desc;
-            String sub = desc + "\n" + pct + (l != null && l.hora > 0 ? " · conseguido el " + df.format(new Date(l.hora * 1000)) : "");
+            // only the name; tapping it (or A) shows the description, never for a hidden one
+            String sub = secreto ? "" : i.desc.trim();
+            if (l != null && l.hora > 0) sub += (sub.isEmpty() ? "" : "\n") + "Conseguido el " + df.format(new Date(l.hora * 1000));
             fila(a, dest, (l != null ? "🏆  " : "🔒  ") + titulo, sub, l != null ? texto : tenue, tenue, d);
         }
     }
@@ -112,7 +112,7 @@ final class Logros {
     private static void fila(Activity a, LinearLayout dest, String titulo, String sub, int c1, int c2, float d) {
         LinearLayout f = new LinearLayout(a);
         f.setOrientation(LinearLayout.VERTICAL);
-        f.setPadding(0, (int) (7 * d), 0, (int) (7 * d));
+        f.setPadding((int) (6 * d), (int) (9 * d), (int) (6 * d), (int) (9 * d));
         TextView t = new TextView(a);
         t.setText(titulo);
         t.setTextColor(c1);
@@ -122,10 +122,14 @@ final class Logros {
             TextView s = new TextView(a);
             s.setText(sub);
             s.setTextColor(c2);
-            s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            s.setPadding((int) (28 * d), 0, 0, 0);
+            s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            s.setPadding((int) (28 * d), (int) (4 * d), 0, 0);
+            s.setVisibility(View.GONE);
             f.addView(s);
+            f.setClickable(true);
+            f.setOnClickListener(v -> s.setVisibility(s.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
         }
+        UiMando.foco(f, 8);          // reachable with the controller (A opens the description)
         dest.addView(f);
         View sep = new View(a);
         sep.setBackgroundColor(Color.argb(40, 255, 255, 255));

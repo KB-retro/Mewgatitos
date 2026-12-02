@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.5
+- Logros: la lista muestra solo el nombre; al pulsarlo (o con A en el mando) se despliega la descripción. Los ocultos no la revelan. Quitado el % de jugadores.
+
 ## 0.6.4 (Mewgatitos)
 - Logros: la lista completa (281) sale de la Web API pública de Steam (IPlayerService/GetGameAchievements):
   nombre interno exacto, nombre y descripción en español, % de jugadores y si es oculto. Los ocultos se ven
