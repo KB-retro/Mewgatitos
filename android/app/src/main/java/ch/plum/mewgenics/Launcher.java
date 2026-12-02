@@ -420,6 +420,25 @@ public class Launcher extends Activity {
                 break;
             }
             default: {
+                LinearLayout per = seccion("Calidad gráfica");
+                LinearLayout filaP = new LinearLayout(this);
+                filaP.setOrientation(LinearLayout.HORIZONTAL);
+                for (int k = 0; k < Opciones.PERFIL_NOMBRES.length; k++) {
+                    final int perfil = k;
+                    Button pb = boton(Opciones.PERFIL_NOMBRES[k], false);
+                    pb.setOnClickListener(v -> {
+                        Opciones.aplicarPerfil(this, perfil);
+                        construirOpciones();
+                        Toast.makeText(this, "Perfil " + Opciones.PERFIL_NOMBRES[perfil] + ": " + Opciones.PERFIL_DESC[perfil], Toast.LENGTH_LONG).show();
+                    });
+                    LinearLayout.LayoutParams lpb = new LinearLayout.LayoutParams(0, dp(50), 1f);
+                    lpb.rightMargin = dp(6);
+                    filaP.addView(pb, lpb);
+                }
+                LinearLayout.LayoutParams lpf = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lpf.topMargin = dp(6);
+                per.addView(filaP, lpf);
+                for (int k = 0; k < Opciones.PERFIL_NOMBRES.length; k++) nota(per, Opciones.PERFIL_NOMBRES[k] + ": " + Opciones.PERFIL_DESC[k]);
                 LinearLayout ah = seccion("Batería");
                 selector(ah, "Ahorro de batería", Opciones.AHORRO_NOMBRES, Opciones.AHORRO);
                 nota(ah, "Baja los FPS mientras no tocas la pantalla (pensando un turno, leyendo) y vuelve al instante al tocar.");

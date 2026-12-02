@@ -5,6 +5,8 @@
   su ventana; ahora justo después).
 - Selección con mando: solo el halo, sin zoom (las filas anchas se salían de su sitio y la animación iba a
   tirones).
+- Rendimiento: subsección «Calidad gráfica» con cuatro perfiles (Ligero, Normal, HD, Máximo) que ajustan
+  resolución, FPS, texturas, formas, antialiasing, efectos, memoria, filtro y ahorro de una vez.
 - Si la app se cierra por un error, se guarda en `files/user/fallo.txt` y el lanzador lo muestra (con botón
   Copiar) la próxima vez.
 

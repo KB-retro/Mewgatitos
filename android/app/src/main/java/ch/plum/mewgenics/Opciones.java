@@ -186,6 +186,39 @@ final class Opciones {
         return m;
     }
 
+    /** Graphics profiles (Rendimiento section): Ligero, Normal, HD, Máximo. Indexes into the option lists. */
+    static final String[] PERFIL_NOMBRES = { "Ligero", "Normal", "HD", "Máximo" };
+    static final String[] PERFIL_DESC = {
+            "720p · 30 FPS · calidad baja · sin efectos · ahorro de batería",
+            "900p · 60 FPS · calidad media · nitidez suave",
+            "1080p · 60 FPS · calidad alta · antialiasing 2x",
+            "Resolución nativa · sin límite de FPS · todo al máximo (mucha RAM y calor)" };
+    static void aplicarPerfil(Context c, int p) {
+        SharedPreferences.Editor e = prefs(c).edit();
+        switch (p) {
+            case 0:  // Ligero
+                e.putInt(RES, 2).putInt(FPS, 0).putInt(TEXTURAS, 0).putInt(VECTORES, 0).putInt(AA, 0)
+                 .putInt(RUIDO, 1).putInt(VINETA, 1).putInt(MEMORIA, 1).putInt(FILTRO, 1).putInt(FILTRO_FUERZA, 50)
+                 .putInt(AHORRO, 1);
+                break;
+            case 1:  // Normal
+                e.putInt(RES, 3).putInt(FPS, 2).putInt(TEXTURAS, 0).putInt(VECTORES, 1).putInt(AA, 0)
+                 .putInt(RUIDO, 0).putInt(VINETA, 0).putInt(MEMORIA, 0).putInt(FILTRO, 1).putInt(FILTRO_FUERZA, 30)
+                 .putInt(AHORRO, 0);
+                break;
+            case 2:  // HD
+                e.putInt(RES, 4).putInt(FPS, 2).putInt(TEXTURAS, 1).putInt(VECTORES, 2).putInt(AA, 1)
+                 .putInt(RUIDO, 0).putInt(VINETA, 0).putInt(MEMORIA, 0).putInt(FILTRO, 0).putInt(AHORRO, 0);
+                break;
+            default: // Máximo
+                e.putInt(RES, RES_VALORES.length - 1).putInt(FPS, FPS_VALORES.length - 1).putInt(TEXTURAS, TEXTURAS_VALORES.length - 1)
+                 .putInt(VECTORES, VECTORES_VALORES.length - 1).putInt(AA, AA_VALORES.length - 1)
+                 .putInt(RUIDO, 0).putInt(VINETA, 0).putInt(MEMORIA, 0).putInt(FILTRO, 0).putInt(AHORRO, 0);
+                break;
+        }
+        e.commit();
+    }
+
     /** Back to the recommended value for the given options. */
     static void restablecer(Context c, String... keys) {
         java.util.Map<String, Object> m = recomendados();
