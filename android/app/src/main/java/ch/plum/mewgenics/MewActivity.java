@@ -364,24 +364,35 @@ public class MewActivity extends SDLActivity {
         return super.dispatchKeyEvent(event);
     }
 
-    /** Stick or hat while the menu is open: move the focus like the D-pad (with a short repeat delay). */
-    private long ultimoMovimiento;
+    /** Stick or hat while the menu is open: one step at once, then a steady repeat while held. */
+    private int ejeDir;
+    private final Runnable ejeRepetir = new Runnable() {
+        @Override public void run() {
+            if (ejeDir == 0 || menu == null || menu.getVisibility() != View.VISIBLE) return;
+            moverFoco(ejeDir);
+            ui.postDelayed(this, 140);
+        }
+    };
+    private void moverFoco(int dir) {
+        View f = menu.findFocus();
+        if ((dir == View.FOCUS_LEFT || dir == View.FOCUS_RIGHT) && UiMando.pasar(f, dir == View.FOCUS_RIGHT ? 1 : -1)) return;
+        // requestFocusFromTouch: leaves Android's touch mode, in which nothing can hold the focus
+        if (f == null) { if (primerBoton != null) primerBoton.requestFocusFromTouch(); return; }
+        View n = f.focusSearch(dir);
+        if (n != null && esDelMenu(n)) n.requestFocusFromTouch();
+    }
     @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent ev) {
         if (menu == null || menu.getVisibility() != View.VISIBLE) return super.dispatchGenericMotionEvent(ev);
         float x = ev.getAxisValue(android.view.MotionEvent.AXIS_HAT_X), y = ev.getAxisValue(android.view.MotionEvent.AXIS_HAT_Y);
         if (Math.abs(x) < 0.5f && Math.abs(y) < 0.5f) { x = ev.getAxisValue(android.view.MotionEvent.AXIS_X); y = ev.getAxisValue(android.view.MotionEvent.AXIS_Y); }
-        int dir = 0;
-        if (Math.abs(x) > 0.6f || Math.abs(y) > 0.6f)
-            dir = Math.abs(x) > Math.abs(y) ? (x > 0 ? View.FOCUS_RIGHT : View.FOCUS_LEFT) : (y > 0 ? View.FOCUS_DOWN : View.FOCUS_UP);
-        long now = android.os.SystemClock.uptimeMillis();
-        if (dir != 0 && now - ultimoMovimiento > 220) {
-            ultimoMovimiento = now;
-            View f = menu.findFocus();
-            if ((dir == View.FOCUS_LEFT || dir == View.FOCUS_RIGHT) && UiMando.pasar(f, dir == View.FOCUS_RIGHT ? 1 : -1)) return true;
-            View n = f != null ? f.focusSearch(dir) : null;
-            // requestFocusFromTouch: leaves Android's touch mode, in which nothing can hold the focus
-            if (f == null) { if (primerBoton != null) primerBoton.requestFocusFromTouch(); }
-            else if (n != null && esDelMenu(n)) n.requestFocusFromTouch();
+        float ax = Math.abs(x), ay = Math.abs(y);
+        int d = 0;
+        if (Math.max(ax, ay) > 0.55f) d = ax > ay ? (x > 0 ? View.FOCUS_RIGHT : View.FOCUS_LEFT) : (y > 0 ? View.FOCUS_DOWN : View.FOCUS_UP);
+        else if (Math.max(ax, ay) > 0.35f && ejeDir != 0) d = ejeDir;
+        if (d != ejeDir) {
+            ui.removeCallbacks(ejeRepetir);
+            ejeDir = d;
+            if (d != 0) { moverFoco(d); ui.postDelayed(ejeRepetir, 380); }
         }
         return true;
     }

@@ -54,6 +54,8 @@ public class Launcher extends Activity {
     private Button play, importBtn;
     private GameImporter importer;
     private LinearLayout opciones, pestanas;
+    private final java.util.List<View> filaInicio = new java.util.ArrayList<>();
+    private View btnCerrar;
     private AnimatorSet animFondo;
     private ObjectAnimator animJugar;
     private Brasas brasas;
@@ -189,6 +191,9 @@ public class Launcher extends Activity {
         Button ayuda = icono("❔", "Ayuda");
         Button salirBtn = icono("✕", "Salir");
         salirBtn.setOnClickListener(v -> salir(this));
+        filaInicio.clear();
+        filaInicio.add(play);
+        for (Button x : new Button[] { opcionesBtn, partidas, logros, importBtn, ayuda, salirBtn }) filaInicio.add(x);
         for (Button x : new Button[] { opcionesBtn, partidas, logros, importBtn, ayuda, salirBtn }) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(70), dp(70));
             lp.leftMargin = dp(8);
@@ -227,6 +232,7 @@ public class Launcher extends Activity {
         pestanas.setOrientation(LinearLayout.VERTICAL);
         lado.addView(pestanas, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         Button cerrar = boton("✕  Cerrar", false);
+        btnCerrar = cerrar;
         cerrar.setOnClickListener(v -> { if (cerrarPanel != null) cerrarPanel.run(); });
         lado.addView(cerrar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
         panelCol.addView(lado, new LinearLayout.LayoutParams(dp(210), ViewGroup.LayoutParams.MATCH_PARENT));
@@ -247,6 +253,7 @@ public class Launcher extends Activity {
         root.addView(panelCol, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         cerrarPanel = () -> {
             fuera.animate().alpha(0f).setDuration(180).withEndAction(() -> fuera.setVisibility(View.GONE)).start();
+            if (filaInicio.size() > 1) filaInicio.get(1).requestFocus();
             panelCol.animate().translationX(ancho).setDuration(220).withEndAction(() -> panelCol.setVisibility(View.GONE)).start();
         };
         fuera.setOnClickListener(v -> cerrarPanel.run());
@@ -255,6 +262,8 @@ public class Launcher extends Activity {
             fuera.setAlpha(0f); fuera.setVisibility(View.VISIBLE); fuera.animate().alpha(1f).setDuration(200).start();
             panelCol.setTranslationX(ancho); panelCol.setVisibility(View.VISIBLE);
             panelCol.animate().translationX(0f).setDuration(260).setInterpolator(new DecelerateInterpolator()).start();
+            View t0 = pestanas.getChildAt(pestana);
+            if (t0 != null) t0.requestFocus();
         });
         panelVisible = () -> panelCol.getVisibility() == View.VISIBLE;
 
@@ -630,16 +639,131 @@ public class Launcher extends Activity {
                 .show();
     }
 
+    // ------------------------------------------------------------------ mando: navegación explícita
+    // Up/down: previous/next in the same column, in order. Right from the sections: into the options.
+    // Left or B from the options: back to the section. On a «◀ ▶» selector left/right change the value.
+    // L1/R1: previous/next section. Moving over the sections opens them. The stick repeats evenly.
+
+    private boolean enPanel() { return panelVisible != null && panelVisible.getAsBoolean(); }
+
+    private static void enfocables(View v, java.util.List<View> out) {
+        if (v.getVisibility() != View.VISIBLE) return;
+        if (v.isFocusable() && v.isEnabled()) { out.add(v); return; }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) enfocables(g.getChildAt(i), out);
+        }
+    }
+    private static boolean dentro(View v, View padre) {
+        for (View x = v; x != null; x = x.getParent() instanceof View ? (View) x.getParent() : null) if (x == padre) return true;
+        return false;
+    }
+    private void enfocar(View v) {
+        if (v == null) return;
+        v.requestFocusFromTouch();
+        v.requestFocus();
+    }
+    private void irSeccion(int k, boolean foco) {
+        k = Math.max(0, Math.min(PESTANAS.length - 1, k));
+        if (k != pestana) { pestana = k; construirOpciones(); }
+        if (foco) enfocar(pestanas.getChildAt(pestana));
+    }
+
+    /** One step in direction d (View.FOCUS_*). */
+    private void navegar(int d) {
+        View f = getCurrentFocus();
+        if (!enPanel()) {                                       // main screen: one row of buttons
+            int i = Math.max(0, filaInicio.indexOf(f));
+            if (f == null || !filaInicio.contains(f)) { enfocar(filaInicio.isEmpty() ? null : filaInicio.get(0)); return; }
+            if (d == View.FOCUS_LEFT) i--; else if (d == View.FOCUS_RIGHT) i++; else return;
+            if (i >= 0 && i < filaInicio.size()) enfocar(filaInicio.get(i));
+            return;
+        }
+        java.util.List<View> tabs = new java.util.ArrayList<>();
+        for (int i = 0; i < pestanas.getChildCount(); i++) tabs.add(pestanas.getChildAt(i));
+        if (btnCerrar != null) tabs.add(btnCerrar);
+        if (f == null || (!tabs.contains(f) && !dentro(f, opciones))) { enfocar(pestanas.getChildAt(pestana)); return; }
+        if (tabs.contains(f)) {
+            int i = tabs.indexOf(f);
+            if (d == View.FOCUS_UP || d == View.FOCUS_DOWN) {
+                i += d == View.FOCUS_DOWN ? 1 : -1;
+                if (i < 0 || i >= tabs.size()) return;
+                if (i < PESTANAS.length) irSeccion(i, true); else enfocar(tabs.get(i));
+            } else if (d == View.FOCUS_RIGHT) {
+                java.util.List<View> c = new java.util.ArrayList<>();
+                enfocables(opciones, c);
+                if (!c.isEmpty()) enfocar(c.get(0));
+            }
+            return;
+        }
+        // in the options column
+        if ((d == View.FOCUS_LEFT || d == View.FOCUS_RIGHT) && UiMando.pasar(f, d == View.FOCUS_RIGHT ? 1 : -1)) return;
+        if (d == View.FOCUS_LEFT) { enfocar(pestanas.getChildAt(pestana)); return; }
+        if (d == View.FOCUS_UP || d == View.FOCUS_DOWN) {
+            java.util.List<View> c = new java.util.ArrayList<>();
+            enfocables(opciones, c);
+            int i = c.indexOf(f) + (d == View.FOCUS_DOWN ? 1 : -1);
+            if (i >= 0 && i < c.size()) enfocar(c.get(i));
+        }
+    }
+
+    private static int direccion(int k) {
+        switch (k) {
+            case android.view.KeyEvent.KEYCODE_DPAD_UP: return View.FOCUS_UP;
+            case android.view.KeyEvent.KEYCODE_DPAD_DOWN: return View.FOCUS_DOWN;
+            case android.view.KeyEvent.KEYCODE_DPAD_LEFT: return View.FOCUS_LEFT;
+            case android.view.KeyEvent.KEYCODE_DPAD_RIGHT: return View.FOCUS_RIGHT;
+            default: return 0;
+        }
+    }
+
     @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
         int k = e.getKeyCode();
+        boolean down = e.getAction() == android.view.KeyEvent.ACTION_DOWN;
+        int d = direccion(k);
+        if (d != 0) { if (down) navegar(d); return true; }
+        if (k == android.view.KeyEvent.KEYCODE_BUTTON_L1 || k == android.view.KeyEvent.KEYCODE_BUTTON_R1) {
+            if (down && e.getRepeatCount() == 0 && enPanel()) irSeccion(pestana + (k == android.view.KeyEvent.KEYCODE_BUTTON_R1 ? 1 : -1), true);
+            return true;
+        }
         if (k == android.view.KeyEvent.KEYCODE_BUTTON_A)
             e = new android.view.KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), android.view.KeyEvent.KEYCODE_DPAD_CENTER,
                     e.getRepeatCount(), e.getMetaState(), e.getDeviceId(), e.getScanCode(), e.getFlags(), android.view.InputDevice.SOURCE_DPAD);
         else if (k == android.view.KeyEvent.KEYCODE_BUTTON_B) {
-            if (e.getAction() == android.view.KeyEvent.ACTION_UP) onBackPressed();
+            if (!down || e.getRepeatCount() != 0) return true;
+            View f = getCurrentFocus();
+            if (enPanel() && f != null && dentro(f, opciones)) enfocar(pestanas.getChildAt(pestana));   // back to the sections
+            else onBackPressed();
             return true;
         }
         return super.dispatchKeyEvent(e);
+    }
+
+    /** Stick / hat: first step at once, then a steady repeat while held. */
+    private int ejeDir;
+    private long ejeProximo;
+    private final Runnable ejeRepetir = new Runnable() {
+        @Override public void run() {
+            if (ejeDir == 0) return;
+            navegar(ejeDir);
+            ui.postDelayed(this, 140);
+        }
+    };
+    @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent ev) {
+        if ((ev.getSource() & android.view.InputDevice.SOURCE_JOYSTICK) != android.view.InputDevice.SOURCE_JOYSTICK)
+            return super.dispatchGenericMotionEvent(ev);
+        float x = ev.getAxisValue(android.view.MotionEvent.AXIS_HAT_X), y = ev.getAxisValue(android.view.MotionEvent.AXIS_HAT_Y);
+        if (Math.abs(x) < 0.5f && Math.abs(y) < 0.5f) { x = ev.getAxisValue(android.view.MotionEvent.AXIS_X); y = ev.getAxisValue(android.view.MotionEvent.AXIS_Y); }
+        int d = 0;
+        float ax = Math.abs(x), ay = Math.abs(y);
+        if (Math.max(ax, ay) > 0.55f) d = ax > ay ? (x > 0 ? View.FOCUS_RIGHT : View.FOCUS_LEFT) : (y > 0 ? View.FOCUS_DOWN : View.FOCUS_UP);
+        else if (Math.max(ax, ay) > 0.35f && ejeDir != 0) d = ejeDir;          // hysteresis: no flicker at the edge
+        if (d != ejeDir) {
+            ui.removeCallbacks(ejeRepetir);
+            ejeDir = d;
+            if (d != 0) { navegar(d); ui.postDelayed(ejeRepetir, 380); }
+        }
+        return true;
     }
 
     @Override public void onBackPressed() {
