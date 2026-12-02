@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.1
+- Trucos: activados por defecto (0.7.0 los dejaba apagados) y el menú rápido se rehace si cambias la opción
+  con el juego abierto; el runtime los tiene siempre preparados.
+- Menú rápido con mando: al abrirse suelta el foco de la entrada de texto de SDL (un método de entrada activo
+  se quedaba con la cruceta) y apunta las teclas que recibe en `mando.log`.
+- Gráficos en OpenGL ES 3.2: los shaders se traducen a ESSL 3.20 (búferes de texturas sin extensiones
+  `GL_EXT_*`). El registro guarda la GPU, sus límites y extensiones, los shaders que no compilan o enlazan
+  y los primeros errores GL por fotograma.
+- Lanzador: «Guardar registro técnico» (Inicio → Si algo falla) junta `runtime.log`, el `debug.log` del juego
+  y `mando.log` en un archivo de texto.
+
 ## 0.7.0
 - Trucos: opción «Activar trucos» en el lanzador (Inicio). El menú rápido gana el botón «🎲 Trucos» con los
   comandos de desarrollo del propio juego, agrupados: Combate (ganar, eliminar enemigos, recargar acciones,

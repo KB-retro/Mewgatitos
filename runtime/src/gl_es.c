@@ -45,10 +45,63 @@ static void es_glCreateShader(CPU *c)
     if (id < MAX_SH) g_sh_type[id] = (uint16_t)t;
     RET(id);
 }
+/* ESSL 3.20 on ES 3.2 contexts: texture buffers etc. are core there, no GL_EXT_* needed (some
+ * drivers name them OES_ only). W64_ESSL=310 forces the old target. */
+static int es_glsl_version(void)
+{
+    static int v;
+    if (v) return v;
+    const char *e = getenv("W64_ESSL");
+    if (e && atoi(e) >= 300) return v = atoi(e);
+    HOST(gi, "glGetIntegerv", void (*)(uint32_t, int32_t *));
+    int32_t ma = 0, mi = 0;
+    gi(0x821B /* MAJOR_VERSION */, &ma);
+    gi(0x821C /* MINOR_VERSION */, &mi);
+    v = (ma > 3 || (ma == 3 && mi >= 2)) ? 320 : 310;
+    w64_log("[gl-es] context ES %d.%d: shaders translated to ESSL %d", ma, mi, v);
+    return v;
+}
+/* compile / link results: failures always go to the log (device diagnostics) */
+static void es_glCompileShader(CPU *c)
+{
+    HOST(p, "glCompileShader", void (*)(uint32_t));
+    uint32_t sh = AU(0);
+    p(sh);
+    if (!w64_gles) RETV();
+    HOST(gs, "glGetShaderiv", void (*)(uint32_t, uint32_t, int32_t *));
+    HOST(gl, "glGetShaderInfoLog", void (*)(uint32_t, int32_t, int32_t *, char *));
+    int32_t ok = 1;
+    gs(sh, 0x8B81 /* COMPILE_STATUS */, &ok);
+    static int n;
+    if (!ok && n++ < 20) {
+        char log[2048] = "";
+        gl(sh, sizeof log, NULL, log);
+        w64_log("[gl-es] shader %u (type %#x) failed to compile: %s", sh, sh < MAX_SH ? g_sh_type[sh] : 0, log);
+    }
+    RETV();
+}
+static void es_glLinkProgram(CPU *c)
+{
+    HOST(p, "glLinkProgram", void (*)(uint32_t));
+    uint32_t pr = AU(0);
+    p(pr);
+    if (!w64_gles) RETV();
+    HOST(gp, "glGetProgramiv", void (*)(uint32_t, uint32_t, int32_t *));
+    HOST(gl, "glGetProgramInfoLog", void (*)(uint32_t, int32_t, int32_t *, char *));
+    int32_t ok = 1;
+    gp(pr, 0x8B82 /* LINK_STATUS */, &ok);
+    static int n;
+    if (!ok && n++ < 20) {
+        char log[2048] = "";
+        gl(pr, sizeof log, NULL, log);
+        w64_log("[gl-es] program %u failed to link: %s", pr, log);
+    }
+    RETV();
+}
 char *w64_gl_translate_shader(const char *src, uint32_t shader)
 {
     int type = shader < MAX_SH ? g_sh_type[shader] : 0;
-    char *r = w64_glsl_to_essl(src, type ? type : 0x8B31, 310);
+    char *r = w64_glsl_to_essl(src, type ? type : 0x8B31, es_glsl_version());
     if (!r) {
         w64_log("[gl-es] shader %u (type %#x) not translated; source follows\n%s", shader, type, src);
         return NULL;
@@ -616,6 +669,8 @@ static void es_glRenderbufferStorageMultisample(CPU *c)
 }
 
 static const w64_export_t es_exports[] = {
+    { "OPENGL32.dll", "glCompileShader", es_glCompileShader },
+    { "OPENGL32.dll", "glLinkProgram", es_glLinkProgram },
     { "OPENGL32.dll", "glRenderbufferStorage", es_glRenderbufferStorage },
     { "OPENGL32.dll", "glRenderbufferStorageMultisample", es_glRenderbufferStorageMultisample },
     { "OPENGL32.dll", "glViewport", es_glViewport },

@@ -373,6 +373,17 @@ public class Launcher extends Activity {
                 LinearLayout.LayoutParams lpp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 lpp.topMargin = dp(8);
                 logr.addView(part, lpp);
+                LinearLayout ayuda = seccion("Si algo falla");
+                Button reg = boton("🧾  Guardar registro técnico", false);
+                reg.setOnClickListener(v -> {
+                    Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("text/plain");
+                    i.putExtra(Intent.EXTRA_TITLE, "mewgatitos-registro.txt");
+                    startActivityForResult(i, REGISTRO);
+                });
+                ayuda.addView(reg);
+                nota(ayuda, "Guarda en un archivo el registro de la última partida (modelo, GPU, errores de gráficos). Envíalo si el juego se ve mal o se cierra.");
                 break;
             }
             case 1: {
@@ -614,7 +625,7 @@ public class Launcher extends Activity {
     }
 
     // -------------------------------------------------------------------- copias de partidas
-    private static final int EXPORTAR = 2, RESTAURAR = 3;
+    private static final int EXPORTAR = 2, RESTAURAR = 3, REGISTRO = 4;
 
     private void mostrarPartidas() {
         new AlertDialog.Builder(this)
@@ -637,6 +648,63 @@ public class Launcher extends Activity {
                 })
                 .setNegativeButton("Cerrar", null)
                 .show();
+    }
+
+    /** El registro del runtime (files/user/runtime.log) y el debug.log del juego, en un archivo de texto. */
+    private void guardarRegistro(Uri uri) {
+        new Thread(() -> {
+            String msg;
+            try (java.io.OutputStream o = getContentResolver().openOutputStream(uri)) {
+                String ver;
+                try { ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { ver = "?"; }
+                StringBuilder h = new StringBuilder();
+                h.append("Mewgatitos ").append(ver).append(" · Android ").append(Build.VERSION.RELEASE)
+                 .append(" · ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
+                 .append(" · SoC ").append(Opciones.nombreSoc()).append('\n');
+                o.write(h.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                File u = userDir(this);
+                volcar(o, new File(u, "runtime.log"), 1500000);
+                java.util.ArrayList<File> logs = new java.util.ArrayList<>();
+                buscar(new File(u, "pref"), "debug.log", logs, 0);
+                for (File f : logs) volcar(o, f, 300000);
+                volcar(o, new File(u, "fallo.txt"), 20000);
+                volcar(o, new File(u, "mando.log"), 40000);
+                msg = "✔ Registro guardado.";
+            } catch (Exception e) {
+                msg = "✖ No se pudo guardar el registro: " + e.getMessage();
+            }
+            String m = msg;
+            ui.post(() -> Toast.makeText(this, m, Toast.LENGTH_LONG).show());
+        }, "registro").start();
+    }
+
+    private static void buscar(File d, String nombre, java.util.List<File> out, int prof) {
+        File[] l = d.listFiles();
+        if (l == null || prof > 6) return;
+        for (File f : l) {
+            if (f.isDirectory()) buscar(f, nombre, out, prof + 1);
+            else if (f.getName().equals(nombre)) out.add(f);
+        }
+    }
+
+    /** Copia el final (como mucho max bytes) de f con una cabecera. */
+    private static void volcar(java.io.OutputStream o, File f, long max) throws java.io.IOException {
+        if (!f.isFile()) return;
+        o.write(("\n===== " + f.getName() + " (" + f.length() + " bytes) =====\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        try (java.io.RandomAccessFile r = new java.io.RandomAccessFile(f, "r")) {
+            long n = r.length();
+            if (n > max) {
+                // el principio (contexto GL, límites, extensiones) y el final
+                byte[] cab = new byte[(int) Math.min(60000, max / 4)];
+                r.readFully(cab);
+                o.write(cab);
+                o.write("\n[…]\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                r.seek(n - (max - cab.length));
+            }
+            byte[] b = new byte[65536];
+            int k;
+            while ((k = r.read(b)) > 0) o.write(b, 0, k);
+        }
     }
 
     private void copiaEnSegundoPlano(boolean exportar, Uri uri) {
@@ -877,6 +945,10 @@ public class Launcher extends Activity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REGISTRO) {
+            if (res == RESULT_OK && data != null && data.getData() != null) guardarRegistro(data.getData());
+            return;
+        }
         if ((req == EXPORTAR || req == RESTAURAR) && res == RESULT_OK && data != null && data.getData() != null) {
             if (req == RESTAURAR) {
                 Uri u = data.getData();

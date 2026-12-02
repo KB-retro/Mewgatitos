@@ -167,6 +167,7 @@ typedef void (*PFN_glGetIntegerv)(uint32_t, int32_t *);
 typedef void (*PFN_glBindFramebuffer)(uint32_t, uint32_t);
 static uint64_t g_frames, g_last_shot_ns, g_t0;
 uint64_t w64_frame_count(void) { return g_frames; }
+void w64_gl_frame_check(void);
 
 static void capture(SDL_Window *w, const char *path)
 {
@@ -295,6 +296,7 @@ static void SDL_GL_SwapWindow_(CPU *c)
     w64_input_tick(w, g_frames, (double)(now - g_t0) / 1e9);
     { void w64_skip_intro_tick(SDL_Window *); w64_skip_intro_tick(w); }
     { void w64_trucos_tick(void); w64_trucos_tick(); }
+    w64_gl_frame_check();
     bool ok = SDL_GL_SwapWindow(w);
     w64_postfx_after_swap();            /* frame-rate limit */
     pause_loop(w);
@@ -343,6 +345,50 @@ void w64_gl_on_context(void)
     if (once++) return;
     PFN_glGetString p = (PFN_glGetString)gl_host_proc("glGetString");
     if (p) w64_log("[gl] context: %s | %s | %s | GLSL %s", p(0x1F00), p(0x1F01), p(0x1F02), p(0x8B8C));
+    /* limits and extensions, for reports from devices */
+    typedef void (*PFN_gi)(uint32_t, int32_t *);
+    PFN_gi gi = (PFN_gi)gl_host_proc("glGetIntegerv");
+    PFN_glGetStringi gs = (PFN_glGetStringi)gl_host_proc("glGetStringi");
+    if (gi) {
+        static const struct { uint32_t e; const char *n; } L[] = {
+            { 0x0D33, "max_texture_size" }, { 0x88FF, "max_array_layers" }, { 0x8C2B, "max_texture_buffer" },
+            { 0x8872, "max_frag_units" }, { 0x8B4C, "max_vert_units" }, { 0x8DFC, "max_varying_vectors" },
+            { 0x84E8, "max_renderbuffer" }, { 0x8D57, "max_samples" },
+        };
+        char b[512]; size_t o = 0;
+        for (size_t i = 0; i < sizeof L / sizeof L[0]; i++) {
+            int32_t v = -1;
+            gi(L[i].e, &v);
+            o += (size_t)snprintf(b + o, sizeof b - o, " %s=%d", L[i].n, v);
+        }
+        w64_log("[gl] limits:%s", b);
+        typedef uint32_t (*PFN_ge)(void);
+        PFN_ge ge = (PFN_ge)gl_host_proc("glGetError");
+        while (ge && ge()) {}
+    }
+    if (gi && gs) {
+        int32_t n = 0;
+        gi(0x821D /* NUM_EXTENSIONS */, &n);
+        char b[8192]; size_t o = 0;
+        b[0] = 0;
+        for (int32_t i = 0; i < n && o + 80 < sizeof b; i++) {
+            const char *e = (const char *)gs(0x1F03, (uint32_t)i);
+            if (e) o += (size_t)snprintf(b + o, sizeof b - o, " %s", e);
+        }
+        w64_log("[gl] %d extensions:%s", n, b);
+    }
+}
+
+/* once per frame: the first GL errors with their frame number (device diagnostics) */
+void w64_gl_frame_check(void)
+{
+    static int n;
+    if (n >= 30 || !w64_gles) return;
+    typedef uint32_t (*PFN_ge)(void);
+    static PFN_ge ge;
+    if (!ge) ge = (PFN_ge)gl_host_proc("glGetError");
+    uint32_t e = ge ? ge() : 0;
+    if (e) { n++; w64_log("[gl] error %#x during frame %llu", e, (unsigned long long)w64_frame_count()); }
 }
 
 /* ---- skip the opening cutscene (W64_SKIP_INTRO=1, launcher option) ----

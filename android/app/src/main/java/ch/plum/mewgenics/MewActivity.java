@@ -66,6 +66,7 @@ public class MewActivity extends SDLActivity {
     private Surface frameRateSurface;
     private TextView fpsView;
     private FrameLayout menu;
+    private boolean menuConTrucos;
     private long fpsFrames, fpsTime;
     private TextView banner;
 
@@ -80,7 +81,8 @@ public class MewActivity extends SDLActivity {
         int fps = Opciones.FPS_VALORES[Opciones.clamp(Opciones.get(this, Opciones.FPS), Opciones.FPS_VALORES.length)];
         nativeSetenv("W64_SETTINGS", Opciones.ajustesJuego(this));
         nativeSetenv("W64_SKIP_INTRO", Opciones.flag(this, Opciones.SALTAR_INTRO) ? "1" : "0");
-        nativeSetenv("W64_TRUCOS", Opciones.flag(this, Opciones.TRUCOS) ? "1" : "0");
+        // always on in the runtime (it only keeps the game's console at hand); the option shows the menu entry
+        nativeSetenv("W64_TRUCOS", "1");
         nativeSetenv("W64_TEX16", Opciones.get(this, Opciones.MEMORIA) >= 2 ? "1" : "0");
         nativeSetenv("W64_TOUCH_ZOOM", Opciones.flag(this, Opciones.GESTO_ZOOM) ? "1" : "0");
         nativeSetenv("W64_TOUCH_PAN", Opciones.flag(this, Opciones.GESTO_CAMARA) ? "1" : "0");
@@ -351,6 +353,9 @@ public class MewActivity extends SDLActivity {
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int k = event.getKeyCode();
         boolean menuAbierto = menu != null && menu.getVisibility() == View.VISIBLE;
+        if (menuAbierto && event.getAction() == KeyEvent.ACTION_DOWN)
+            registrarMando("key " + KeyEvent.keyCodeToString(k) + " src " + Integer.toHexString(event.getSource())
+                    + " dev " + event.getDeviceId() + " sel " + selR + "," + selC + " foco " + getCurrentFocus());
         boolean abre = (k == KeyEvent.KEYCODE_BACK && menuRapido()) || k == KeyEvent.KEYCODE_BUTTON_MODE;
         if (menuAbierto && UiMando.editando != null && (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B)) {
             if (event.getAction() == KeyEvent.ACTION_DOWN) UiMando.terminarEdicion();
@@ -404,6 +409,7 @@ public class MewActivity extends SDLActivity {
         float x = ev.getAxisValue(android.view.MotionEvent.AXIS_HAT_X), y = ev.getAxisValue(android.view.MotionEvent.AXIS_HAT_Y);
         if (Math.abs(x) < 0.5f && Math.abs(y) < 0.5f) { x = ev.getAxisValue(android.view.MotionEvent.AXIS_X); y = ev.getAxisValue(android.view.MotionEvent.AXIS_Y); }
         float ax = Math.abs(x), ay = Math.abs(y);
+        if (Math.max(ax, ay) > 0.35f) registrarMando("motion src " + Integer.toHexString(ev.getSource()) + " x " + x + " y " + y);
         int d = 0;
         if (Math.max(ax, ay) > 0.55f) d = ax > ay ? (x > 0 ? View.FOCUS_RIGHT : View.FOCUS_LEFT) : (y > 0 ? View.FOCUS_DOWN : View.FOCUS_UP);
         else if (Math.max(ax, ay) > 0.35f && ejeDir != 0) d = ejeDir;
@@ -437,14 +443,19 @@ public class MewActivity extends SDLActivity {
         long now = android.os.SystemClock.uptimeMillis();
         if (now - ultimoToggle < 300) return;                   // key event + back callback of one press
         ultimoToggle = now;
+        boolean ver = menu == null || menu.getVisibility() != View.VISIBLE;
+        if (ver && menu != null && menuConTrucos != Opciones.flag(this, Opciones.TRUCOS)) {
+            mLayout.removeView(menu);                           // the option changed in the launcher: rebuild
+            menu = null;
+        }
         if (menu == null) construirMenu();
         if (menu == null) return;
-        boolean ver = menu.getVisibility() != View.VISIBLE;
         menu.setVisibility(ver ? View.VISIBLE : View.GONE);
         pausar(ver);
         if (!ver) { UiMando.terminarEdicion(); UiMando.marcar(null); }
         if (ver) {
             menu.bringToFront();
+            soltarTeclado();
             selR = 0; selC = 0;
             if (abiertoConMando) seleccionar(0, 0);
             menu.setAlpha(0f);
@@ -455,6 +466,32 @@ public class MewActivity extends SDLActivity {
             }
         }
     }
+    /** The game may have SDL text input on (its hidden EditText focused, an input method active): the
+     * input method sees keys before the activity and swallows the D-pad, so it is let go while the menu
+     * is open. */
+    private void soltarTeclado() {
+        View f = getCurrentFocus();
+        if (f != null && !esDelMenu(f)) {
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) imm.hideSoftInputFromWindow(f.getWindowToken(), 0);
+            f.clearFocus();
+        }
+        menu.setFocusable(true);
+        menu.setFocusableInTouchMode(true);
+        menu.requestFocus();
+    }
+
+    /** Controller events while the menu is open, for the technical log (files/user/mando.log, 200 lines). */
+    private int lineasMando;
+    private void registrarMando(String s) {
+        if (lineasMando >= 200) return;
+        lineasMando++;
+        try (java.io.FileWriter w = new java.io.FileWriter(new java.io.File(Launcher.userDir(this), "mando.log"), lineasMando > 1)) {
+            w.write(android.os.SystemClock.uptimeMillis() + " " + s + "\n");
+        } catch (Exception ignored) { }
+    }
+
     private void pausar(boolean on) {
         try { nativeSetPaused(on); } catch (UnsatisfiedLinkError ignored) { }
     }
@@ -645,6 +682,7 @@ public class MewActivity extends SDLActivity {
 
         // ---- actions: a grid
         boolean trucos = Opciones.flag(this, Opciones.TRUCOS);
+        menuConTrucos = trucos;
         String[] nombres = trucos
                 ? new String[] { "▶  Continuar", "⏸  Menú del juego", "🏆  Logros", "🎲  Trucos", "💾  Copia", "🏠  Lanzador", "✕  Salir" }
                 : new String[] { "▶  Continuar", "⏸  Menú del juego", "🏆  Logros", "💾  Copia", "🏠  Lanzador", "✕  Salir" };

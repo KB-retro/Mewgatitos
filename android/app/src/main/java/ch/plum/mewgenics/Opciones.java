@@ -125,7 +125,11 @@ final class Opciones {
     /** First start: the recommended values for this device (an old "full resolution" choice is kept). */
     static void asegurar(Context c) {
         SharedPreferences p = prefs(c);
-        if (p.getBoolean(CONFIGURADO, false)) return;
+        if (p.getBoolean(CONFIGURADO, false)) {
+            // 0.7.1: cheats are shown by default (0.7.0 stored them off without the player choosing)
+            if (!p.getBoolean("trucos_071", false)) p.edit().putBoolean(TRUCOS, true).putBoolean("trucos_071", true).apply();
+            return;
+        }
         boolean full = p.getBoolean("full_res", false);
         aplicarRecomendados(c);
         if (full) p.edit().putInt(RES, RES_VALORES.length - 1).apply();
@@ -150,7 +154,7 @@ final class Opciones {
     /** options that are on unless the player turned them off (older installs lack the key) */
     static boolean flagPorDefecto(String key) {
         return key.equals(VIB_LOGROS) || key.equals(SIN_FRANJAS) || key.equals(GESTO_ZOOM) || key.equals(GESTO_CAMARA)
-                || key.equals(SALTAR_INTRO);
+                || key.equals(SALTAR_INTRO) || key.equals(TRUCOS);
     }
 
     /** MediaTek (Dimensity) and other Mali GPUs get a lighter preset than Snapdragon/Adreno. */
@@ -175,7 +179,7 @@ final class Opciones {
         m.put(CONTADOR_FPS, false);
         m.put(SENS_STICK, 2); m.put(SENS_CAMARA, 2); m.put(ZONA_STICK, 0);
         m.put(VIB_NIVEL, 0); m.put(VIB_LOGROS, true);
-        m.put(SIN_FRANJAS, true); m.put(SALTAR_INTRO, true); m.put(TRUCOS, false);
+        m.put(SIN_FRANJAS, true); m.put(SALTAR_INTRO, true); m.put(TRUCOS, true);
         m.put(GESTO_ZOOM, true); m.put(GESTO_CAMARA, true); m.put(BOTONES, false);
         m.put(AHORRO, 0); m.put(MEMORIA, 0);
         m.put(FPS, 2);                          // 60
