@@ -331,7 +331,8 @@ public class Launcher extends Activity {
                 pos -> Opciones.prefs(Launcher.this).edit().putInt(key, pos * 10).apply()));
     }
 
-    private static final String[] PESTANAS = { "🎮 Juego", "🖥 Pantalla", "🎨 Gráficos", "👆 Controles", "🕹 Mando", "⚡ Rendimiento" };
+    private static final String[] PESTANAS = { "🎮 Juego", "🖥 Pantalla", "🎨 Gráficos", "👆 Controles", "🕹 Mando", "⚡ Rendimiento", "❤ Créditos" };
+    private static final int CREDITOS = 6;
     private int pestana;
 
     private void construirOpciones() {
@@ -348,6 +349,7 @@ public class Launcher extends Activity {
             pestanas.addView(t, lp);
         }
         opciones.removeAllViews();
+        if (pestana == CREDITOS) { construirCreditos(); return; }
         switch (pestana) {
             case 0: {
                 LinearLayout inicio = seccion("Inicio");
@@ -567,6 +569,31 @@ public class Launcher extends Activity {
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
         if (focus) inmersivo(this);
+    }
+
+    /** Sección Créditos: quién hizo el juego, la recompilación original y este port. */
+    private void construirCreditos() {
+        LinearLayout juego = seccion("Juego");
+        nota(juego, "Mewgenics");
+        creditoLinea(juego, "Desarrollado por Edmund McMillen y Tyler Glaiel");
+        creditoLinea(juego, "© Glaiel Games");
+        LinearLayout rec = seccion("Recompilación original");
+        creditoLinea(rec, "zwaetschge");
+        nota(rec, "github.com/zwaetschge/mewgenics-android · licencia MIT");
+        LinearLayout port = seccion("Port de la versión de Android");
+        creditoLinea(port, "@Cerebrosolido");
+        nota(port, "Mewgatitos · github.com/KB-retro/Mewgatitos");
+        LinearLayout lib = seccion("Herramientas y bibliotecas");
+        nota(lib, "pcrecomp (sp00nz) · SDL 3 · glslang y SPIRV-Cross (Khronos) · miniz · stb_dxt · bcdec · registro de OpenGL de Khronos");
+        LinearLayout aviso = seccion("Aviso");
+        nota(aviso, "Proyecto de aficionados, no afiliado ni respaldado por Glaiel Games. Necesitas tu propia copia del juego de Steam.");
+        opciones.setAlpha(0f);
+        opciones.animate().alpha(1f).setDuration(180).start();
+    }
+    private void creditoLinea(LinearLayout card, String txt) {
+        TextView t = text(txt, 16, TEXTO, true);
+        t.setPadding(0, dp(4), 0, dp(2));
+        card.addView(t);
     }
 
     private Button icono(String emoji, String etiqueta) {

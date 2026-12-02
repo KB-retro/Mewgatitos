@@ -240,8 +240,8 @@ entrada de prueba: `wheel x y n`, `pinch x y separación`, `rstick x y`, `mdown/
   [glslang](https://github.com/KhronosGroup/glslang), [SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross),
   [miniz](https://github.com/richgel999/miniz), [stb_dxt](https://github.com/nothings/stb),
   [bcdec](https://github.com/iOrange/bcdec) y el registro de OpenGL de Khronos (`gl.xml`).
-- **Mewgatitos**: lanzador, opciones, filtros, táctil, gestos, menú rápido, logros, copias, workflow de
-  GitHub Actions y arreglos descritos arriba.
+- **Mewgatitos** (port de la versión de Android): **@Cerebrosolido** — lanzador, opciones, filtros, táctil,
+  gestos, menú rápido, logros, copias, workflow de GitHub Actions y arreglos descritos arriba.
 
 ## Licencia
 
