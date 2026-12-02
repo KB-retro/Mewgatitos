@@ -31,7 +31,7 @@ on:
 
 concurrency:
   group: apk
-  cancel-in-progress: false
+  cancel-in-progress: true   # a newer push replaces the build still running: only the latest code is built
 
 jobs:
   apk:
