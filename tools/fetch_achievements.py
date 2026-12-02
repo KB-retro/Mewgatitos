@@ -18,10 +18,31 @@ import urllib.request
 APP = "686060"
 
 
+HEADERS = {"User-Agent": "Mozilla/5.0 (Mewgatitos build)", "Accept-Language": "es-ES,es;q=0.9,en;q=0.5"}
+LAST_URL = [""]
+
+
 def get(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Mewgatitos build)"})
+    req = urllib.request.Request(url, headers=HEADERS)
     with urllib.request.urlopen(req, timeout=30) as r:
+        LAST_URL[0] = r.geturl()
         return r.read().decode("utf-8", "replace")
+
+
+def describe(page):
+    """Structure only (no game text) for the build log, to adapt the parser."""
+    classes = {}
+    for c in re.findall(r'class="([^"]+)"', page):
+        for w in c.split():
+            classes[w] = classes.get(w, 0) + 1
+    top = sorted(classes.items(), key=lambda x: -x[1])[:45]
+    print(f"achievements: final URL {LAST_URL[0]}, {len(page)} bytes")
+    print("achievements: classes " + ", ".join(f"{k}x{v}" for k, v in top))
+    hits = sorted(k for k in classes if "achiev" in k.lower())
+    print("achievements: achievement-like classes " + ", ".join(hits[:40]))
+    for key in ("g_rgAchievements", "data-achievements", "application/ld+json", "data-props", "agecheck", "login"):
+        if key in page:
+            print(f"achievements: page contains '{key}'")
 
 
 def clean(s):
@@ -39,10 +60,19 @@ def num(s):
 def main():
     out = sys.argv[1]
     lang = sys.argv[2] if len(sys.argv) > 2 else "spanish"
-    try:
-        page = get(f"https://steamcommunity.com/stats/{APP}/achievements/?l={lang}")
-    except Exception as e:
-        print(f"achievements: Steam page not available ({e}); building without the list")
+    page = ""
+    for url in (f"https://steamcommunity.com/stats/{APP}/achievements/?l={lang}",
+                f"https://steamcommunity.com/stats/{APP}/achievements?l={lang}",
+                f"https://steamcommunity.com/achievements/{APP}?l={lang}"):
+        try:
+            page = get(url)
+        except Exception as e:
+            print(f"achievements: {url} -> {e}")
+            continue
+        if 'class="achieveRow' in page:
+            break
+    if not page:
+        print("achievements: Steam page not available; building without the list")
         return 0
     rows = []
     for chunk in page.split('class="achieveRow')[1:]:
@@ -56,6 +86,7 @@ def main():
                      "icono": i.group(1) if i else "", "pct": num(clean(p.group(1))) if p else 0.0})
     if not rows:
         print("achievements: unexpected page format; building without the list")
+        describe(page)
         return 0
     try:
         js = json.loads(get("https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/"
