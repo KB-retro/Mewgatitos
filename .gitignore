@@ -30,3 +30,5 @@ third_party/pcrecomp/
 tools/local.env
 *.jks
 *.keystore
+# achievement list fetched at build time (game text): APK only, never in the repository
+android/app/src/main/assets/logros_steam.json

@@ -1,12 +1,13 @@
 # Changelog
 
-## 0.6.1 (Mewgatitos)
+## 0.6.2 (Mewgatitos)
 - Botón Atrás en consolas Android con mando integrado (Odin 2 Portal): abre el menú rápido aunque llegue
   desde el mando; también el botón Home/Mode del mando.
 - Menú rápido manejable con el mando: cruceta o stick para moverse, A para pulsar, B para cerrar, con
   marco visible en el elemento seleccionado.
-- Logros: lista completa descargada en el teléfono desde las páginas públicas de Steam (título,
-  descripción, % de jugadores), con los desbloqueados marcados. No se guarda texto del juego en el repo.
+- Logros integrados: la lista completa (título, descripción, % de jugadores) se mete en el APK al compilarlo
+  (`tools/fetch_achievements.py`); la app no se conecta a Steam ni pide Internet. Se desbloquean
+  internamente y la copia de seguridad guarda su progreso. El texto no se guarda en el repositorio.
 - Las barras de Android se vuelven a ocultar al volver al juego o al lanzador.
 
 

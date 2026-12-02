@@ -63,7 +63,9 @@ Historial completo: [CHANGELOG.md](CHANGELOG.md).
 - **Botones en pantalla** opcionales: clic derecho en el siguiente toque, vista táctica y terminar turno.
 - **Logros**: no hay Steam en Android, así que se guardan en el teléfono (con aviso y vibración al
   desbloquear uno). No aparecen en tu cuenta de Steam. La lista completa (título, descripción y % de
-  jugadores) se descarga en el teléfono desde las páginas públicas de Steam con un botón.
+  jugadores) va dentro del APK: la compilación la lee una vez de las páginas públicas de Steam
+  (`tools/fetch_achievements.py`); la app no se conecta a Internet. Las copias de seguridad incluyen el
+  progreso de los logros.
 - **Mando**: el menú rápido se maneja con cruceta/stick, A y B; Atrás o Home del mando lo abren (consolas
   como el Odin 2 Portal).
 - **Sin franjas negras**: el juego original encaja la imagen en 16:9 y pone franjas en pantallas de otra forma;

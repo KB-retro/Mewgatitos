@@ -83,31 +83,12 @@ final class Logros {
         TextView cab = new TextView(a);
         int conseguidos = 0;
         if (!todos.isEmpty()) for (LogrosSteam.Info i : todos) if (porApi.containsKey(i.api)) conseguidos++;
-        cab.setText(todos.isEmpty() ? mios.size() + " desbloqueados en este teléfono"
+        cab.setText(todos.isEmpty() ? mios.size() + " desbloqueados (este APK no trae la lista completa)"
                 : conseguidos + " de " + todos.size() + " desbloqueados");
         cab.setTextColor(acento);
         cab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         cab.setTypeface(Typeface.DEFAULT_BOLD);
         dest.addView(cab);
-
-        android.widget.Button bajar = new android.widget.Button(a);
-        bajar.setAllCaps(false);
-        bajar.setText(todos.isEmpty() ? "⬇  Descargar la lista completa de Steam" : "⟳  Actualizar la lista de Steam");
-        bajar.setOnClickListener(v -> {
-            bajar.setEnabled(false);
-            bajar.setText("Descargando…");
-            new Thread(() -> {
-                String msg;
-                try { msg = "✔ " + LogrosSteam.actualizar(a) + " logros"; }
-                catch (Exception e) { msg = "✖ No se pudo descargar: " + e.getMessage(); }
-                String m = msg;
-                a.runOnUiThread(() -> {
-                    android.widget.Toast.makeText(a, m, android.widget.Toast.LENGTH_LONG).show();
-                    rellenar(a, dest, texto, tenue, acento);
-                });
-            }, "logros").start();
-        });
-        dest.addView(bajar);
 
         if (todos.isEmpty()) {
             for (Logro l : mios) fila(a, dest, "🏆  " + bonito(l.api), l.hora > 0 ? df.format(new Date(l.hora * 1000)) : "", texto, tenue, d);

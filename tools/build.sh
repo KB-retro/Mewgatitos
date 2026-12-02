@@ -25,6 +25,9 @@ python3 tools/pdata_catalog.py ref/Mewgenics.exe work/funcs.txt
 echo "== lift x86-64 -> C (a few minutes)"; sh tools/regen.sh
 echo "== native libraries (arm64, ~30-60 minutes the first time)"; sh tools/build_android_so.sh "$ROOT/gen" > work/android_build.log 2>&1 \
   || { tail -30 work/android_build.log; exit 1; }
+echo "== achievement list (from Steam's public pages, into the APK only)"
+mkdir -p android/app/src/main/assets
+python3 tools/fetch_achievements.py android/app/src/main/assets/logros_steam.json spanish || true
 echo "== APK"
 echo "sdk.dir=$SDK" > android/local.properties
 (cd android && sh ./gradlew -q --no-daemon assembleRelease)
