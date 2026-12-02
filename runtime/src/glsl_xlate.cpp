@@ -33,6 +33,8 @@ static EShLanguage stage_of(const std::string &src, int gl_type)
     return EShLangVertex;
 }
 
+#define W64_UNIT_ARRAY 13
+#define W64_UNIT_BUFFER 14
 extern "C" char *w64_glsl_to_essl(const char *src_in, int gl_type, int es_version)
 {
     std::call_once(g_init, [] { glslang::InitializeProcess(); });
@@ -85,6 +87,15 @@ extern "C" char *w64_glsl_to_essl(const char *src_in, int gl_type, int es_versio
         strip(r.sampled_images, true, true);
         strip(r.separate_images, true, true);
         strip(r.uniform_buffers, false, false);
+        /* The game binds its 2D, 2D-array and buffer textures all to unit 0 and never sets sampler
+         * uniforms (all samplers read unit 0, one per type). Desktop drivers, Mesa and Adreno pick
+         * the texture by sampler type; Mali and ANGLE do not. Array and buffer samplers therefore
+         * read their own units, which gl_es.c keeps in step with the game's unit 0. */
+        for (auto &res : r.sampled_images) {
+            const spirv_cross::SPIRType &t = x.get_type(res.type_id);
+            if (t.image.dim == spv::DimBuffer) x.set_decoration(res.id, spv::DecorationBinding, W64_UNIT_BUFFER);
+            else if (t.image.dim == spv::Dim2D && t.image.arrayed) x.set_decoration(res.id, spv::DecorationBinding, W64_UNIT_ARRAY);
+        }
         if (st == EShLangVertex) strip(r.stage_inputs, true, false);
         if (st != EShLangFragment) strip(r.stage_outputs, true, false);
         if (st != EShLangVertex) strip(r.stage_inputs, true, false);

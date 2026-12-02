@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.2
+- Gráficos en Mali (Dimensity) y en ANGLE/PowerVR (Pixel): el juego deja sus texturas 2D, de array y de búfer
+  en la misma unidad (0) sin asignar unidades a los samplers. Adreno, Mesa y los drivers de PC eligen la
+  textura por el tipo de sampler; Mali y ANGLE no (faltaban texturas o salían rayas). Ahora el array y el
+  búfer se reflejan en las unidades 13 y 14 y los shaders traducidos las leen ahí
+  (`W64_NO_UNITMIRROR=1` desactiva el reflejo para depurar).
+- Menú rápido con mando: izquierda/derecha cambian el ajuste seleccionado directamente y A pasa al
+  siguiente valor (antes solo cambiaban en modo edición y parecía que no respondían). Al abrirse con un
+  mando conectado, la selección aparece en «Continuar».
+
 ## 0.7.1
 - Trucos: activados por defecto (0.7.0 los dejaba apagados) y el menú rápido se rehace si cambias la opción
   con el juego abierto; el runtime los tiene siempre preparados.

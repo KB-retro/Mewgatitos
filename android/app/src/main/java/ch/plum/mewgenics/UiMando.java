@@ -146,6 +146,13 @@ final class UiMando {
         return false;
     }
 
+    /** Step a ciclo() selector whether or not it is being edited (quick menu); false if v is not one. */
+    @SuppressWarnings("unchecked")
+    static boolean paso(View v, int d) {
+        if (v != null && v.getTag() instanceof java.util.function.IntConsumer) { ((java.util.function.IntConsumer) v.getTag()).accept(d); return true; }
+        return false;
+    }
+
     private static TextView flecha(Context c, String s, int color) {
         TextView t = new TextView(c);
         t.setText(s);

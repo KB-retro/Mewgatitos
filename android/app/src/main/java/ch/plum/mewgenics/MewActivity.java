@@ -457,7 +457,7 @@ public class MewActivity extends SDLActivity {
             menu.bringToFront();
             soltarTeclado();
             selR = 0; selC = 0;
-            if (abiertoConMando) seleccionar(0, 0);
+            if (abiertoConMando || hayMando()) seleccionar(0, 0);
             menu.setAlpha(0f);
             menu.animate().alpha(1f).setDuration(160).start();
             if (menuPanel != null) {
@@ -469,6 +469,15 @@ public class MewActivity extends SDLActivity {
     /** The game may have SDL text input on (its hidden EditText focused, an input method active): the
      * input method sees keys before the activity and swallows the D-pad, so it is let go while the menu
      * is open. */
+    private static boolean hayMando() {
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice d = InputDevice.getDevice(id);
+            if (d != null && !d.isVirtual() && ((d.getSources() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+                    || (d.getSources() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK)) return true;
+        }
+        return false;
+    }
+
     private void soltarTeclado() {
         View f = getCurrentFocus();
         if (f != null && !esDelMenu(f)) {
@@ -626,6 +635,11 @@ public class MewActivity extends SDLActivity {
             return;
         }
         java.util.List<View> fila = rejilla.get(selR);
+        // a setting row (one "◀ value ▶" selector): left/right change the value straight away
+        if ((d == View.FOCUS_LEFT || d == View.FOCUS_RIGHT) && fila.size() == 1 && UiMando.esSelector(f)) {
+            UiMando.paso(f, d == View.FOCUS_RIGHT ? 1 : -1);
+            return;
+        }
         if (d == View.FOCUS_LEFT || d == View.FOCUS_RIGHT) {
             int j = selC + (d == View.FOCUS_RIGHT ? 1 : -1);
             if (j >= 0 && j < fila.size()) seleccionar(selR, j);
@@ -644,7 +658,7 @@ public class MewActivity extends SDLActivity {
         View v = seleccionado();
         if (v == null) return;
         if (UiMando.marcado != v) { seleccionar(selR, selC); return; }
-        if (UiMando.esSelector(v)) UiMando.alternarEdicion(v);
+        if (UiMando.esSelector(v)) UiMando.paso(v, 1);            // A on a setting: next value
         else v.performClick();
     }
 

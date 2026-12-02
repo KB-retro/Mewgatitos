@@ -668,7 +668,37 @@ static void es_glRenderbufferStorageMultisample(CPU *c)
     RETV();
 }
 
+/* ---------------------------------------------------------------- texture units
+ * See glsl_xlate.cpp: the 2D-array and buffer textures the game binds to unit 0 are also bound to
+ * units 13 and 14, which the translated array / buffer samplers read. */
+#define UNIT_ARRAY 13
+#define UNIT_BUFFER 14
+static uint32_t g_active = 0x84C0;            /* the game's active unit (GL_TEXTURE0 + n) */
+static void es_glActiveTexture(CPU *c)
+{
+    HOST(p, "glActiveTexture", void (*)(uint32_t));
+    g_active = AU(0);
+    p(g_active);
+    RETV();
+}
+static void es_glBindTexture(CPU *c)
+{
+    HOST(p, "glBindTexture", void (*)(uint32_t, uint32_t));
+    HOST(at, "glActiveTexture", void (*)(uint32_t));
+    uint32_t tgt = AU(0), tex = AU(1);
+    p(tgt, tex);
+    static int off = -1;
+    if (off < 0) off = getenv("W64_NO_UNITMIRROR") != NULL;     /* debug: shows what Mali / ANGLE got */
+    if (w64_gles && !off && g_active == 0x84C0 && (tgt == 0x8C1A /* 2D_ARRAY */ || tgt == 0x8C2A /* BUFFER */)) {
+        at(0x84C0 + (tgt == 0x8C1A ? UNIT_ARRAY : UNIT_BUFFER));
+        p(tgt, tex);
+        at(g_active);
+    }
+    RETV();
+}
 static const w64_export_t es_exports[] = {
+    { "OPENGL32.dll", "glActiveTexture", es_glActiveTexture },
+    { "OPENGL32.dll", "glBindTexture", es_glBindTexture },
     { "OPENGL32.dll", "glCompileShader", es_glCompileShader },
     { "OPENGL32.dll", "glLinkProgram", es_glLinkProgram },
     { "OPENGL32.dll", "glRenderbufferStorage", es_glRenderbufferStorage },
