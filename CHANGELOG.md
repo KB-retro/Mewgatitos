@@ -13,6 +13,8 @@
 - Mando: los desplegables y el deslizador se cambian por selectores «◀ valor ▶» (cruceta, stick o A);
   marco de selección nuevo (borde redondeado con brillo y zoom suave) en el lanzador y el menú rápido; en
   el lanzador A pulsa y B vuelve.
+- Botones para restablecer: «↺ Restablecer» en el menú rápido (filtro, intensidad, FPS, vibración y
+  contador) y «Restablecer esta sección» en cada sección de opciones del lanzador.
 
 
 ## 0.6.0 (Mewgatitos)

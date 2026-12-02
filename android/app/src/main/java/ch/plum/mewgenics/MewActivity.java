@@ -590,6 +590,21 @@ public class MewActivity extends SDLActivity {
             Opciones.prefs(this).edit().putInt(Opciones.VIB_NIVEL, pos).apply();
             Logros.vibrar(this, pos, 40);
         }));
+        Button reset = boton("↺ Restablecer", false);
+        reset.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        reset.setOnClickListener(v -> {
+            Opciones.restablecer(this, Opciones.FILTRO, Opciones.FILTRO_FUERZA, Opciones.FPS, Opciones.VIB_NIVEL, Opciones.CONTADOR_FPS);
+            aplicarEnVivo();
+            // rebuild the panel so every selector shows its default, keep it open
+            mLayout.removeView(menu);
+            menu = null;
+            construirMenu();
+            menu.setVisibility(View.VISIBLE);
+            menu.bringToFront();
+            if (primerBoton != null) primerBoton.requestFocus();
+        });
+        resaltarFoco(reset);
+        celda(a2, " ").addView(reset, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
         CheckBox cb = new CheckBox(this);
         cb.setText("Contador FPS");
         resaltarFoco(cb);

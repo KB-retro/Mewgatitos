@@ -164,39 +164,43 @@ final class Opciones {
         return Build.HARDWARE;
     }
 
-    static void aplicarRecomendados(Context c) {
+    /** Recommended value of every option for this device (what «restablecer» goes back to). */
+    static java.util.Map<String, Object> recomendados() {
         boolean mtk = esMediaTek();
-        prefs(c).edit()
-                .putInt(RES, mtk ? 3 : 0)               // 900p on Dimensity / Mali, else automatic
-                .putInt(ASPECTO, 0)
-                .putInt(IDIOMA, 0)
-                .putInt(AJUSTE, 0)
-                .putInt(BOTON_ATRAS, 0)
-                .putBoolean(CONTADOR_FPS, false)
-                .putInt(SENS_STICK, 2)
-                .putInt(SENS_CAMARA, 2)
-                .putInt(ZONA_STICK, 0)
-                .putInt(VIB_NIVEL, 0)
-                .putBoolean(VIB_LOGROS, true)
-                .putBoolean(SIN_FRANJAS, true)
-                .putBoolean(GESTO_ZOOM, true)
-                .putBoolean(GESTO_CAMARA, true)
-                .putBoolean(BOTONES, false)
-                .putInt(AHORRO, 0)
-                .putInt(FPS, 2)                         // 60
-                .putInt(TEXTURAS, 0)
-                .putInt(VECTORES, 0)
-                .putInt(AA, 0)
-                .putInt(FILTRO, mtk ? 1 : 0)            // sharpen makes up for the lower resolution
-                .putInt(FILTRO_FUERZA, 40)
-                .putInt(ZONA_MUERTA, 1)
-                .putInt(ASISTENTE, 2)
-                .putBoolean(PULSACION_LARGA, false)
-                .putBoolean(VIBRACION, false)
-                .putBoolean(NUCLEOS, mtk)
-                .putBoolean(SOSTENIDO, false)
-                .putBoolean(CONFIGURADO, true)
-                .commit();
+        java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put(RES, mtk ? 3 : 0);                // 900p on Dimensity / Mali, else automatic
+        m.put(ASPECTO, 0); m.put(IDIOMA, 0); m.put(AJUSTE, 0); m.put(BOTON_ATRAS, 0);
+        m.put(CONTADOR_FPS, false);
+        m.put(SENS_STICK, 2); m.put(SENS_CAMARA, 2); m.put(ZONA_STICK, 0);
+        m.put(VIB_NIVEL, 0); m.put(VIB_LOGROS, true);
+        m.put(SIN_FRANJAS, true); m.put(SALTAR_INTRO, true);
+        m.put(GESTO_ZOOM, true); m.put(GESTO_CAMARA, true); m.put(BOTONES, false);
+        m.put(AHORRO, 0); m.put(MEMORIA, 0);
+        m.put(FPS, 2);                          // 60
+        m.put(TEXTURAS, 0); m.put(VECTORES, 0); m.put(AA, 0);
+        m.put(RUIDO, 0); m.put(VINETA, 0); m.put(ESCALA_TEXTOS, 0); m.put(ESCALA_BARRA, 0);
+        m.put(FILTRO, mtk ? 1 : 0);             // sharpen makes up for the lower resolution
+        m.put(FILTRO_FUERZA, 40);
+        m.put(ZONA_MUERTA, 1); m.put(ASISTENTE, 2); m.put(PULSACION_LARGA, false); m.put(VIBRACION, false);
+        m.put(NUCLEOS, mtk); m.put(SOSTENIDO, false);
+        return m;
+    }
+
+    /** Back to the recommended value for the given options. */
+    static void restablecer(Context c, String... keys) {
+        java.util.Map<String, Object> m = recomendados();
+        SharedPreferences.Editor e = prefs(c).edit();
+        for (String k : keys) {
+            Object v = m.get(k);
+            if (v instanceof Boolean) e.putBoolean(k, (Boolean) v);
+            else if (v instanceof Integer) e.putInt(k, (Integer) v);
+        }
+        e.commit();
+    }
+
+    static void aplicarRecomendados(Context c) {
+        restablecer(c, recomendados().keySet().toArray(new String[0]));
+        prefs(c).edit().putBoolean(CONFIGURADO, true).commit();
     }
 
     private static String opcional(Context c, String key, String ajuste, String[] valores) {

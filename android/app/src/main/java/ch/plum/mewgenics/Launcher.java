@@ -438,6 +438,24 @@ public class Launcher extends Activity {
                 break;
             }
         }
+        String[][] claves = {
+                { Opciones.SALTAR_INTRO, Opciones.IDIOMA, Opciones.BOTON_ATRAS, Opciones.CONTADOR_FPS },
+                { Opciones.RES, Opciones.SIN_FRANJAS, Opciones.ASPECTO, Opciones.AJUSTE, Opciones.FPS },
+                { Opciones.FILTRO, Opciones.FILTRO_FUERZA, Opciones.TEXTURAS, Opciones.VECTORES, Opciones.AA,
+                  Opciones.RUIDO, Opciones.VINETA, Opciones.ESCALA_TEXTOS, Opciones.ESCALA_BARRA },
+                { Opciones.ZONA_MUERTA, Opciones.ASISTENTE, Opciones.GESTO_ZOOM, Opciones.GESTO_CAMARA,
+                  Opciones.PULSACION_LARGA, Opciones.BOTONES, Opciones.VIB_NIVEL, Opciones.VIB_LOGROS },
+                { Opciones.SENS_STICK, Opciones.SENS_CAMARA, Opciones.ZONA_STICK },
+                { Opciones.AHORRO, Opciones.MEMORIA, Opciones.NUCLEOS, Opciones.SOSTENIDO } };
+        Button resetSec = boton("↺  Restablecer esta sección", false);
+        resetSec.setOnClickListener(v -> {
+            Opciones.restablecer(this, claves[Math.min(pestana, claves.length - 1)]);
+            construirOpciones();
+            Toast.makeText(this, "Sección restablecida", Toast.LENGTH_SHORT).show();
+        });
+        LinearLayout.LayoutParams lpr = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpr.topMargin = dp(6);
+        opciones.addView(resetSec, lpr);
         TextView aviso = text("Filtro, FPS, contador y vibración cambian al volver al juego. Lo demás necesita reiniciarlo "
                 + "(ciérralo desde su menú «Guardar y salir»).", 11, TENUE, false);
         aviso.setPadding(dp(4), dp(8), dp(4), 0);
