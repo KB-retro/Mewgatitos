@@ -12,51 +12,66 @@ herramientas, el runtime y ajustes de traducción (nada de código del juego). L
 así que es para ti, no para compartir. Mewgenics es © Glaiel Games / Edmund McMillen y Tyler Glaiel; este
 proyecto no está afiliado ni respaldado por ellos.
 
-*English: [README.en.md](README.en.md) · Deutsch: [README.de.md](README.de.md) (versiones originales, sin las novedades de Mewgatitos)*
+*English: [README.en.md](README.en.md) · Deutsch: [README.de.md](README.de.md) (textos del port original, sin las novedades de Mewgatitos)*
 
-## Novedades de Mewgatitos
+> **Mewgatitos** es un proyecto independiente basado en el port original
+> [zwaetschge/mewgenics-android](https://github.com/zwaetschge/mewgenics-android) (licencia MIT). Créditos y
+> fuentes completas en [Créditos y fuentes originales](#créditos-y-fuentes-originales).
 
-Este proyecto parte del port original y añade:
+## Qué añade Mewgatitos
 
-- **Lanzador en español** con opciones de configuración, guardadas en el dispositivo:
-  - **Idioma del juego**: automático (el del teléfono), español, inglés, francés, alemán, italiano,
-    portugués (Brasil), ruso, coreano, japonés, chino simplificado, o elegirlo dentro del juego.
-  - **Pantalla**: resolución de renderizado (automática, 540p, 720p, 900p, 1080p, 1440p o nativa),
-    **relación de aspecto** (automática: el juego se adapta a la forma de cada pantalla sin estirar ni recortar; o forzar 16:9, 16:10, 3:2 o **4:3** con bandas negras o estirada) y
-    **límite de FPS** (30, 45, 60 o sin límite; la pantalla baja a esa frecuencia para ahorrar batería).
-  - **Gráficos**: calidad de texturas, calidad de formas vectoriales y antialiasing del juego.
-  - **Filtros de imagen**: nitidez adaptativa, suavizado FXAA, CRT / líneas de escaneo, colores vivos,
-    modo nocturno y nitidez + colores vivos, con intensidad ajustable.
-  - **Controles táctiles**: zona muerta, asistente de confirmación, mantener pulsado = clic derecho y
-    vibración al tocar.
-  - **Mando**: sensibilidad del cursor (stick izquierdo) y de la cámara (stick derecho), zona muerta.
-  - **Vibración**: desactivada, suave, media o fuerte (al tocar y al desbloquear logros).
-  - **Rendimiento**: usar solo los núcleos rápidos y modo de rendimiento sostenido.
-  - Contador de FPS opcional sobre el juego.
-- **Sin franjas negras**: el juego original encaja la imagen en 16:9 y pone franjas en pantallas de otra forma
-  (arriba y abajo en 16:10, a los lados en móviles 20:9). El motor tiene un modo en el que el lienzo toma la
-  forma de la ventana; el runtime lo activa (opción «Llenar la pantalla sin franjas negras», activada por
-  defecto): la imagen llena la pantalla sin estirar ni recortar y la interfaz se ancla a los bordes.
-- **Lanzador animado** con la ilustración de fondo, brasas, opciones por pestañas y copias de seguridad de
-  las partidas (ZIP).
-- **Gestos**: pellizcar = zoom, arrastrar con dos dedos = cámara; **botones en pantalla** opcionales (clic
-  derecho, vista táctica, terminar turno); **ahorro de batería** (baja los FPS si no tocas la pantalla).
-- **Filtros**: nitidez, FXAA, líneas de escaneo, colores vivos, nocturno, nitidez + vivos, LCD y TV retro
-  (pantalla curvada).
-- **Saltar la introducción** al arrancar y **uso de memoria** ajustable (normal, baja, mínima).
-- **Menú rápido con el botón Atrás** durante el juego (pausa el juego de verdad): filtro e intensidad, límite de FPS, contador de FPS,
-  vibración, logros y acceso al menú de pausa del juego; los cambios se aplican al momento.
-- **Logros**: no hay Steam en Android, así que el runtime guarda en el teléfono los logros que desbloquea el
-  juego (y las estadísticas de las que dependen). Se ven en el lanzador (🏆) y en el menú rápido, y aparece
-  un aviso al desbloquear uno.
-  - Botón «Restaurar valores recomendados», con un perfil propio para **MediaTek Dimensity** (por ejemplo,
-    el Dimensity 8300): 900p, 60 FPS, filtro de nitidez y núcleos rápidos.
-- **Táctil más preciso para combates por casillas**:
-  - Un toque cuenta exactamente donde pusiste el dedo: el temblor dentro de la zona muerta se ignora y
-    el «soltar» cae en el mismo punto que el «pulsar».
-  - El **asistente de confirmación** hace que el segundo toque (confirmar movimiento) caiga en la misma
-    casilla que el primero (vista previa) si está cerca, para no marcar la casilla de al lado.
-  - Un arrastre siempre empieza donde tocó el dedo.
+| Versión | Novedades principales |
+|---|---|
+| 0.6.0 | Pausa real en el menú rápido, filtros LCD y TV retro, saltar la intro, uso de memoria, icono redondo |
+| 0.5.0 | Lanzador animado, gestos (zoom y cámara), botones en pantalla, copias de partidas, ahorro de batería |
+| 0.4.0 | Menú rápido, contador de FPS, logros, mando, vibración, sin franjas negras, arreglos de la auditoría |
+| 0.3.0 | Lanzador en español con opciones, filtros, táctil preciso, idioma del juego |
+
+Historial completo: [CHANGELOG.md](CHANGELOG.md).
+
+### Lanzador
+- En español, a pantalla completa (sin barras de Android), con tu ilustración de fondo animada (zoom y paneo
+  lentos, brasas encendidas) y un botón **JUGAR** que late.
+- Accesos: Opciones, Partidas (copias de seguridad), Logros, Importar datos del juego, Ayuda y Salir.
+- **Opciones a pantalla completa**, con las secciones en una columna: Juego, Pantalla, Gráficos, Controles,
+  Mando y Rendimiento. Se guardan en el teléfono. Botón «Restaurar valores recomendados», con un perfil
+  propio para **MediaTek Dimensity** (p. ej. 8300): 900p, 60 FPS, nitidez y núcleos rápidos.
+- **Copias de seguridad** de partidas, ajustes del juego y logros en un ZIP; al restaurar, lo actual se aparta
+  en lugar de borrarse.
+- Icono adaptativo: toma la forma de tu lanzador de Android (redondo, cuadrado…).
+
+### Opciones
+| Sección | Opciones |
+|---|---|
+| Juego | Saltar el vídeo de introducción · idioma del juego (automático = el del teléfono, o uno de los 10 que trae el juego) · qué hace el botón Atrás · contador de FPS |
+| Pantalla | Resolución de renderizado (automática, 540p–1440p, nativa) · **sin franjas negras** · relación de aspecto (automática o forzar 16:9, 16:10, 3:2, 4:3 con bandas o estirada) · límite de FPS |
+| Gráficos | Filtro e intensidad · calidad de texturas y de formas vectoriales · antialiasing · ruido y grano · viñeteado · tamaño de textos emergentes y barra de estado |
+| Controles | Zona muerta del toque · asistente de confirmación · pellizcar = zoom · dos dedos = cámara · mantener pulsado = clic derecho · botones en pantalla · vibración |
+| Mando | Sensibilidad del cursor y de la cámara · zona muerta de los sticks |
+| Rendimiento | Ahorro de batería · uso de memoria (normal, baja, mínima) · núcleos rápidos · rendimiento sostenido |
+
+### Durante la partida
+- **Menú rápido con el botón Atrás**: pausa el juego de verdad (lógica, sonido y reloj congelados) y se adapta
+  al ancho de la pantalla. Acciones: Continuar, menú del juego (guardar y salir), logros, copia de seguridad,
+  volver al lanzador y salir. Ajustes al momento: filtro, intensidad, FPS, vibración y contador.
+- **Filtros de imagen**: nitidez, suavizado FXAA, líneas de escaneo, colores vivos, modo nocturno,
+  nitidez + colores vivos, **LCD** y **TV retro** (pantalla curvada).
+- **Táctil preciso para los combates por casillas**: el temblor del dedo dentro de la zona muerta se ignora, el
+  «soltar» cae donde el «pulsar», el segundo toque para confirmar se ajusta a la casilla del primero y los
+  arrastres empiezan donde tocó el dedo.
+- **Gestos**: pellizcar = zoom, arrastrar con dos dedos = mover la cámara, tocar con dos dedos = clic derecho.
+- **Botones en pantalla** opcionales: clic derecho en el siguiente toque, vista táctica y terminar turno.
+- **Logros**: no hay Steam en Android, así que se guardan en el teléfono (con aviso y vibración al
+  desbloquear uno). No aparecen en tu cuenta de Steam.
+- **Sin franjas negras**: el juego original encaja la imagen en 16:9 y pone franjas en pantallas de otra forma;
+  Mewgatitos activa el modo del motor en el que la imagen toma la forma real de la pantalla.
+- **Ahorro de batería**: baja a 30 o 20 FPS mientras no tocas la pantalla.
+
+### Arreglos respecto al port original
+- En OpenGL ES, el juego crea al empezar cada combate un lienzo RGBA16F con datos de 8 bits que ES rechaza:
+  ese lienzo se quedaba vacío. Ahora se sube en un formato válido.
+- El idioma del juego siempre era inglés (la API de Steam simulada respondía «english»).
+- Rendimiento en pantallas de 120 Hz: el juego se dibujaba a 120 FPS aunque su lógica va a 60.
 
 ## Capturas
 
@@ -81,6 +96,10 @@ Jugable. Verificado en dispositivo: arranque, menús, partidas guardadas, el com
 mapa, inventario, combate contra jefe, la casa (crianza, terminar el día / noche / día siguiente, gatitos),
 aventuras con collares de clase y equipo, suspender/reanudar, «Guardar y salir». Detalles y pruebas:
 [`port/RECOMP_STATUS.md`](port/RECOMP_STATUS.md).
+
+Las novedades de Mewgatitos se prueban en el host de depuración de Linux con la misma ruta de gráficos y táctil
+que Android (menú, mapa, combate, casa, ajustes del juego, filtros, pausa, gestos, saltar la intro) y en un
+teléfono con MediaTek Dimensity 8300.
 
 | Dispositivo | GPU | Resultado |
 |---|---|---|
@@ -134,8 +153,9 @@ APK ni el código traducido del juego quedan a la vista aunque el repositorio se
 
 **Controles táctiles**: toque = clic (en una casilla de combate, el primer toque muestra el camino y el
 segundo lo confirma, como el «pasar el ratón y luego hacer clic» del juego), arrastrar con un dedo =
-arrastrar (gatos a la casa, objetos), toque con dos dedos = clic derecho, botón Atrás de Android = Escape
-(menú de pausa). Opcional: mantener pulsado = clic derecho.
+arrastrar (gatos a la casa, objetos), toque con dos dedos = clic derecho, pellizcar = zoom, arrastrar con dos
+dedos = cámara, botón Atrás = menú rápido (o el menú de pausa del juego, según las opciones). Opcional: mantener
+pulsado = clic derecho y botones en pantalla.
 
 Con la resolución automática, el juego se renderiza a un máximo de 1920 px de ancho y se escala a la
 pantalla. En Android se fuerza un perfil de poca memoria en `settings.txt` (calidad de texturas y de formas
@@ -167,7 +187,16 @@ Las partidas se guardan en `Android/data/ch.plum.mewgenics/files/user/`.
   redirige a uno fuera de pantalla y al final de cada fotograma una pasada a pantalla completa lo dibuja con
   el shader del filtro. El límite de FPS se aplica en el intercambio de buffers.
 - **Táctil** (`runtime/src/sdl_bridge.c`): toque → ratón, con zona muerta, asistente de confirmación,
-  clic derecho con dos dedos o pulsación larga y arrastres.
+  clic derecho con dos dedos o pulsación larga y arrastres; pellizco → rueda del ratón (zoom del juego) y dos
+  dedos → stick derecho de un mando virtual (cámara).
+- **Pausa** (`runtime/src/gl_bridge.c`): el hilo del juego se detiene al final del fotograma, el audio se pausa
+  y el reloj que ve el juego (QueryPerformanceCounter, GetTickCount, ticks de SDL) descuenta el tiempo pausado.
+- **Sin franjas negras**: el motor ajusta su lienzo a 16:9 mientras un indicador de su objeto global está
+  activo; el runtime lo desactiva en cada fotograma (detalles en `port/RECOMP_STATUS.md`).
+- **Saltar la intro** (`runtime/src/k32_file.c`): el runtime sabe qué entrada de `resources.gpak` lee el juego;
+  cuando empieza a sonar la cinemática inicial mantiene pulsado «saltar», como haría el jugador.
+- **Logros** (`runtime/src/steam.c`): la interfaz ISteamUserStats simulada guarda logros y estadísticas en
+  `files/user/logros.txt`.
 - **App Android** (`android/`): lanzador (importar datos, opciones) y una actividad SDL que aplica la
   relación de aspecto y la resolución.
 
@@ -192,6 +221,22 @@ Variables nuevas de Mewgatitos (las pone el lanzador; también sirven en el host
 viewport/blit y de dónde se crean los lienzos 16:9), `W64_POSTFX_AT=<fotograma>:<modo>:<fuerza>`, `W64_POSTFX_CYCLE=<inicio s>:<cada s>` (recorre todos los filtros), `W64_PAUSE_TEST=<s>:<s>`,
 `W64_GPAKLOG=1` (qué entrada de resources.gpak lee el juego en cada fotograma);
 entrada de prueba: `wheel x y n`, `pinch x y separación`, `rstick x y`, `mdown/mup`, `rdown/rup`, `kdown/kup Tecla`.
+
+## Créditos y fuentes originales
+
+- **Port original para Android**: [zwaetschge/mewgenics-android](https://github.com/zwaetschge/mewgenics-android)
+  de zwaetschge (MIT). Mewgatitos parte de su versión 0.2.2: recompilación estática, runtime Win64, puente
+  SDL/OpenGL ES, lanzador y app. Sus textos originales están en [README.en.md](README.en.md) y
+  [README.de.md](README.de.md), y su registro de pruebas en [`port/RECOMP_STATUS.md`](port/RECOMP_STATUS.md).
+- **Mewgenics**: © Glaiel Games / Edmund McMillen y Tyler Glaiel. El juego no está incluido; este proyecto no
+  está afiliado ni respaldado por ellos.
+- **Herramientas y bibliotecas** (detalle y licencias en [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)):
+  [pcrecomp](https://github.com/sp00nznet/pcrecomp) (traductor x86-64 → C), [SDL 3](https://github.com/libsdl-org/SDL),
+  [glslang](https://github.com/KhronosGroup/glslang), [SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross),
+  [miniz](https://github.com/richgel999/miniz), [stb_dxt](https://github.com/nothings/stb),
+  [bcdec](https://github.com/iOrange/bcdec) y el registro de OpenGL de Khronos (`gl.xml`).
+- **Mewgatitos**: lanzador, opciones, filtros, táctil, gestos, menú rápido, logros, copias, workflow de
+  GitHub Actions y arreglos descritos arriba.
 
 ## Licencia
 

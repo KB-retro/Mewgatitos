@@ -1,5 +1,8 @@
 # Third-party components
 
+Mewgatitos is based on [zwaetschge/mewgenics-android](https://github.com/zwaetschge/mewgenics-android)
+(MIT, © 2026 zwaetschge); its copyright notice is kept in [`LICENSE`](LICENSE).
+
 ## Included in this repository
 
 | Component | Where | License |
