@@ -66,6 +66,11 @@ Historial completo: [CHANGELOG.md](CHANGELOG.md).
   descripción en español, % de jugadores y los ocultos sin revelar) va dentro del APK: la compilación la lee una
   vez de la Web API pública de Steam (`tools/fetch_achievements.py`); la app no se conecta a Internet. Las copias de seguridad incluyen el
   progreso de los logros.
+- **Trucos** (opción del lanzador, desactivada por defecto): el menú rápido gana un botón «Trucos» con los
+  comandos de desarrollo que el propio juego trae dentro: ganar el combate, eliminar enemigos, recargar
+  acciones, equipo aleatorio, ocultar la interfaz; monedas, comida y objetos en la expedición; muebles,
+  amistad máxima y casa al máximo; desbloquear clases, contenido y progreso. Solo se activan los que valen
+  en la pantalla actual, y los que no se pueden deshacer piden confirmación. Los desbloqueos cuentan como logros.
 - **Mando**: el menú rápido se maneja con cruceta/stick, A y B; Atrás o Home del mando lo abren (consolas
   como el Odin 2 Portal).
 - **Sin franjas negras**: el juego original encaja la imagen en 16:9 y pone franjas en pantallas de otra forma;
@@ -200,6 +205,10 @@ Las partidas se guardan en `Android/data/ch.plum.mewgenics/files/user/`.
   activo; el runtime lo desactiva en cada fotograma (detalles en `port/RECOMP_STATUS.md`).
 - **Saltar la intro** (`runtime/src/k32_file.c`): el runtime sabe qué entrada de `resources.gpak` lee el juego;
   cuando empieza a sonar la cinemática inicial mantiene pulsado «saltar», como haría el jugador.
+- **Trucos** (`runtime/src/trucos.c`): el juego trae su consola de desarrollo (glaiel::DebugConsole)
+  apagada; cada escena registra en ella sus comandos. El runtime la toma de la búsqueda que hacen las escenas,
+  la mantiene apagada y cerrada (no reacciona al teclado) y ejecuta los comandos con el propio ejecutor de
+  la consola desde el hilo del juego.
 - **Logros** (`runtime/src/steam.c`): la interfaz ISteamUserStats simulada guarda logros y estadísticas en
   `files/user/logros.txt`.
 - **App Android** (`android/`): lanzador (importar datos, opciones) y una actividad SDL que aplica la

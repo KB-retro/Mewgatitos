@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0
+- Trucos: opción «Activar trucos» en el lanzador (Inicio). El menú rápido gana el botón «🎲 Trucos» con los
+  comandos de desarrollo del propio juego, agrupados: Combate (ganar, eliminar enemigos, recargar acciones,
+  equipo aleatorio, ocultar interfaz), Expedición (+100 monedas, +50 comida, objetos aleatorios), Casa
+  (mueble aleatorio o raro, amistad máxima, casa al máximo) y Progreso (todas las clases, todo el contenido,
+  todos los desbloqueos, saltar el tutorial). Solo se pueden pulsar los que valen en la pantalla actual; los
+  que no se pueden deshacer o pasan el día piden confirmación.
+- Runtime: `runtime/src/trucos.c` (consola del juego mantenida apagada y cerrada: Enter y Escape no la abren).
+
 ## 0.6.5
 - Logros: la lista muestra solo el nombre; al pulsarlo (o con A en el mando) se despliega la descripción. Los ocultos no la revelan. Quitado el % de jugadores.
 

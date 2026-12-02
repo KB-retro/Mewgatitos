@@ -294,6 +294,7 @@ static void SDL_GL_SwapWindow_(CPU *c)
     { void w64_apply_render_size(SDL_Window *); if ((g_frames % 60) == 1) w64_apply_render_size(w); }
     w64_input_tick(w, g_frames, (double)(now - g_t0) / 1e9);
     { void w64_skip_intro_tick(SDL_Window *); w64_skip_intro_tick(w); }
+    { void w64_trucos_tick(void); w64_trucos_tick(); }
     bool ok = SDL_GL_SwapWindow(w);
     w64_postfx_after_swap();            /* frame-rate limit */
     pause_loop(w);

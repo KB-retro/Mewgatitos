@@ -59,6 +59,8 @@ public class MewActivity extends SDLActivity {
     static native String nativePopAchievement();
     static native void nativeArmRightClick();
     static native void nativeSetPaused(boolean on);
+    static native void nativeTruco(String cmd);
+    static native String nativeTrucos();
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Surface frameRateSurface;
@@ -78,6 +80,7 @@ public class MewActivity extends SDLActivity {
         int fps = Opciones.FPS_VALORES[Opciones.clamp(Opciones.get(this, Opciones.FPS), Opciones.FPS_VALORES.length)];
         nativeSetenv("W64_SETTINGS", Opciones.ajustesJuego(this));
         nativeSetenv("W64_SKIP_INTRO", Opciones.flag(this, Opciones.SALTAR_INTRO) ? "1" : "0");
+        nativeSetenv("W64_TRUCOS", Opciones.flag(this, Opciones.TRUCOS) ? "1" : "0");
         nativeSetenv("W64_TEX16", Opciones.get(this, Opciones.MEMORIA) >= 2 ? "1" : "0");
         nativeSetenv("W64_TOUCH_ZOOM", Opciones.flag(this, Opciones.GESTO_ZOOM) ? "1" : "0");
         nativeSetenv("W64_TOUCH_PAN", Opciones.flag(this, Opciones.GESTO_CAMARA) ? "1" : "0");
@@ -641,8 +644,11 @@ public class MewActivity extends SDLActivity {
         p.addView(t);
 
         // ---- actions: a grid
-        String[] nombres = { "▶  Continuar", "⏸  Menú del juego", "🏆  Logros", "💾  Copia", "🏠  Lanzador", "✕  Salir" };
-        View.OnClickListener[] acciones = {
+        boolean trucos = Opciones.flag(this, Opciones.TRUCOS);
+        String[] nombres = trucos
+                ? new String[] { "▶  Continuar", "⏸  Menú del juego", "🏆  Logros", "🎲  Trucos", "💾  Copia", "🏠  Lanzador", "✕  Salir" }
+                : new String[] { "▶  Continuar", "⏸  Menú del juego", "🏆  Logros", "💾  Copia", "🏠  Lanzador", "✕  Salir" };
+        java.util.List<View.OnClickListener> lista = new java.util.ArrayList<>(java.util.Arrays.asList(
             v -> alternarMenu(),
             v -> { alternarMenu(); enviarEscape(); },
             v -> mostrarLogros(),
@@ -659,7 +665,10 @@ public class MewActivity extends SDLActivity {
                     .setMessage("¿Cerrar el juego? Lo que no esté guardado se pierde.")
                     .setPositiveButton("Salir", (d, w) -> Launcher.salir(this))
                     .setNegativeButton("Cancelar", null)
-                    .show() };
+                    .show()));
+        if (trucos) lista.add(3, v -> mostrarTrucos());
+        View.OnClickListener[] acciones = lista.toArray(new View.OnClickListener[0]);
+        if (trucos) porFila = porFila == 6 ? 7 : 4;             // 7 actions: one row when wide, 4 + 3 on 4:3
         LinearLayout fila = null;
         java.util.List<View> filaVista = null;
         for (int k = 0; k < nombres.length; k++) {
@@ -754,6 +763,110 @@ public class MewActivity extends SDLActivity {
         java.util.List<View> r = new java.util.ArrayList<>();
         r.add(selector);
         rejilla.add(r);
+    }
+
+    // ------------------------------------------------------------------ trucos
+    /** One cheat: a command of the game's own developer console (runtime/src/trucos.c). */
+    private static final class Truco {
+        final String grupo, nombre, desc, cmd, aviso;
+        Truco(String grupo, String nombre, String desc, String cmd, String aviso) {
+            this.grupo = grupo; this.nombre = nombre; this.desc = desc; this.cmd = cmd; this.aviso = aviso;
+        }
+    }
+    // group -> command the scene registers when the group works (combat, expedition, house, always)
+    private static final String[][] GRUPOS = {
+        { "⚔  Combate", "killall", "Solo durante un combate" },
+        { "🎒  Expedición", "set_mapflag", "Solo durante una expedición (mapa o combate)" },
+        { "🏠  Casa", "upgrade_all", "Solo en la casa" },
+        { "🔓  Progreso", "UnlockClass", "No disponible ahora" },
+    };
+    private static final Truco[] TRUCOS = {
+        new Truco("⚔  Combate", "Ganar el combate", "Derrota a todos los enemigos al momento.", "win", null),
+        new Truco("⚔  Combate", "Eliminar a los enemigos", "Acaba con todos los enemigos del tablero.", "killall", null),
+        new Truco("⚔  Combate", "Recargar acciones", "Tus gatos recuperan sus acciones del turno.", "refresh_turns", null),
+        new Truco("⚔  Combate", "Equipo aleatorio", "Equipa al gato seleccionado con objetos al azar.", "swagout", null),
+        new Truco("⚔  Combate", "Ocultar / mostrar interfaz", "Para capturas limpias. Vuelve a pulsarlo para recuperarla.", "nohud", null),
+        new Truco("🎒  Expedición", "+100 monedas", "Monedas para la expedición en curso.", "ObtainCoins 100", null),
+        new Truco("🎒  Expedición", "+50 comida", "Comida para la expedición en curso.", "ObtainFood 50", null),
+        new Truco("🎒  Expedición", "Objetos aleatorios", "Añade objetos al azar al inventario de la expedición.", "ObtainRandomItems", null),
+        new Truco("🏠  Casa", "Mueble aleatorio", "Recibes un mueble al azar.", "get_furniture random", null),
+        new Truco("🏠  Casa", "Mueble raro", "Recibes un mueble raro al azar.", "get_rare_furniture random", null),
+        new Truco("🏠  Casa", "Amistad máxima", "Máximo favor con todos los personajes.", "max_npc_favor all", null),
+        new Truco("🏠  Casa", "Casa al máximo", "Termina todas las mejoras de la casa.",
+                "upgrade_all", "Las mejoras se completan pasando el día: se termina el día actual."),
+        new Truco("🔓  Progreso", "Todas las clases", "Desbloquea todas las clases de gato.", "UnlockClass all",
+                "No se puede deshacer en esta partida."),
+        new Truco("🔓  Progreso", "Todo el contenido", "Desbloquea todas las zonas y el contenido de las expediciones.",
+                "UnlockAllAdventureContent", "No se puede deshacer. Termina el día y cuenta como logros."),
+        new Truco("🔓  Progreso", "Todos los desbloqueos", "Activa todos los desbloqueos de progreso del juego.",
+                "TriggerAllProgressionUnlocks", "No se puede deshacer. Termina el día y desbloquea casi todos los logros."),
+        new Truco("🔓  Progreso", "Saltar el tutorial", "Da el tutorial por completado.", "skip_tutorial",
+                "No se puede deshacer en esta partida."),
+    };
+
+    private void mostrarTrucos() {
+        String hay = "";
+        try { hay = nativeTrucos(); } catch (UnsatisfiedLinkError ignored) { }
+        java.util.Set<String> cmds = new java.util.HashSet<>(java.util.Arrays.asList(hay == null ? new String[0] : hay.split(" ")));
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(dp(16), dp(8), dp(16), dp(8));
+        android.app.AlertDialog[] dlg = new android.app.AlertDialog[1];
+        View primero = null;
+        for (String[] gr : GRUPOS) {
+            boolean ok = cmds.contains(gr[1]);
+            TextView h = new TextView(this);
+            h.setText(gr[0] + (ok ? "" : "   ·  " + gr[2]));
+            h.setTextColor(ok ? ACENTO : TENUE);
+            h.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            h.setTypeface(Typeface.DEFAULT_BOLD);
+            h.setPadding(dp(2), dp(12), 0, dp(4));
+            l.addView(h);
+            for (Truco t : TRUCOS) {
+                if (!t.grupo.equals(gr[0])) continue;
+                boolean disp = ok && cmds.contains(t.cmd.split(" ")[0]);
+                Button b = boton(t.nombre, false);
+                b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+                b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                b.setPadding(dp(14), dp(6), dp(14), dp(6));
+                b.setText(t.nombre + "\n" + t.desc);
+                b.setEnabled(disp);
+                b.setAlpha(disp ? 1f : 0.4f);
+                b.setOnClickListener(v -> {
+                    if (t.aviso == null) { aplicarTruco(t, dlg[0]); return; }
+                    new android.app.AlertDialog.Builder(this)
+                            .setTitle(t.nombre)
+                            .setMessage(t.desc + "\n\n⚠ " + t.aviso)
+                            .setPositiveButton("Aplicar", (d, w) -> aplicarTruco(t, dlg[0]))
+                            .setNegativeButton("Cancelar", null)
+                            .show();
+                });
+                resaltarFoco(b);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.topMargin = dp(5);
+                l.addView(b, lp);
+                if (disp && primero == null) primero = b;
+            }
+        }
+        TextView n = new TextView(this);
+        n.setText("Son los comandos de desarrollo del propio juego. Se aplican al volver a la partida.");
+        n.setTextColor(TENUE);
+        n.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        n.setPadding(dp(2), dp(12), 0, 0);
+        l.addView(n);
+        ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(TARJETA);
+        sv.addView(l);
+        dlg[0] = new android.app.AlertDialog.Builder(this).setTitle("🎲 Trucos").setView(sv).setPositiveButton("Cerrar", null).show();
+        if (primero != null) primero.requestFocus();
+    }
+
+    private void aplicarTruco(Truco t, android.app.AlertDialog dlg) {
+        try { nativeTruco(t.cmd); } catch (UnsatisfiedLinkError e) { return; }
+        if (dlg != null) dlg.dismiss();
+        cerrarMenu();                                           // the game thread runs it on the next frame
+        android.widget.Toast.makeText(this, "🎲 " + t.nombre, android.widget.Toast.LENGTH_SHORT).show();
+        Logros.vibrar(this, Opciones.vibracion(this), 30);
     }
 
     private void mostrarLogros() {

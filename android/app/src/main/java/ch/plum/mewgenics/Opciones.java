@@ -25,6 +25,8 @@ final class Opciones {
     /** the original game fits its picture into 16:9 with black bars; off = the picture takes the screen's shape */
     static final String SIN_FRANJAS = "sin_franjas";
     static final String SALTAR_INTRO = "saltar_intro", MEMORIA = "memoria";
+    /** cheats: the game's own developer console, reachable from the quick menu */
+    static final String TRUCOS = "trucos";
     static final String[] MEMORIA_NOMBRES = { "Normal", "Baja (unos 300 MB menos)", "Mínima (texturas ligeras, se nota en la imagen)" };
     /** touch gestures and on-screen buttons; battery saver */
     static final String GESTO_ZOOM = "gesto_zoom", GESTO_CAMARA = "gesto_camara", BOTONES = "botones_pantalla", AHORRO = "ahorro";
@@ -173,7 +175,7 @@ final class Opciones {
         m.put(CONTADOR_FPS, false);
         m.put(SENS_STICK, 2); m.put(SENS_CAMARA, 2); m.put(ZONA_STICK, 0);
         m.put(VIB_NIVEL, 0); m.put(VIB_LOGROS, true);
-        m.put(SIN_FRANJAS, true); m.put(SALTAR_INTRO, true);
+        m.put(SIN_FRANJAS, true); m.put(SALTAR_INTRO, true); m.put(TRUCOS, false);
         m.put(GESTO_ZOOM, true); m.put(GESTO_CAMARA, true); m.put(BOTONES, false);
         m.put(AHORRO, 0); m.put(MEMORIA, 0);
         m.put(FPS, 2);                          // 60

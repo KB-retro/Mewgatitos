@@ -361,6 +361,9 @@ public class Launcher extends Activity {
                 selector(menu, "Botón Atrás", Opciones.ATRAS_NOMBRES, Opciones.BOTON_ATRAS);
                 nota(menu, "El menú rápido cambia filtro, FPS, vibración y más al momento, y guarda copias de tus partidas.");
                 casilla(menu, "Mostrar contador de FPS", Opciones.CONTADOR_FPS);
+                LinearLayout tru = seccion("Trucos");
+                casilla(tru, "Activar trucos", Opciones.TRUCOS);
+                nota(tru, "Añade «Trucos» al menú rápido: ganar combates, monedas y comida, muebles, desbloqueos… Son los comandos de desarrollo del propio juego. Los desbloqueos cuentan como logros.");
                 LinearLayout logr = seccion("Logros y partidas");
                 Button verLogros = boton("🏆  Ver logros desbloqueados", false);
                 verLogros.setOnClickListener(v -> mostrarLogros());
@@ -471,7 +474,7 @@ public class Launcher extends Activity {
             }
         }
         String[][] claves = {
-                { Opciones.SALTAR_INTRO, Opciones.IDIOMA, Opciones.BOTON_ATRAS, Opciones.CONTADOR_FPS },
+                { Opciones.SALTAR_INTRO, Opciones.IDIOMA, Opciones.BOTON_ATRAS, Opciones.CONTADOR_FPS, Opciones.TRUCOS },
                 { Opciones.RES, Opciones.SIN_FRANJAS, Opciones.ASPECTO, Opciones.AJUSTE, Opciones.FPS },
                 { Opciones.FILTRO, Opciones.FILTRO_FUERZA, Opciones.TEXTURAS, Opciones.VECTORES, Opciones.AA,
                   Opciones.RUIDO, Opciones.VINETA, Opciones.ESCALA_TEXTOS, Opciones.ESCALA_BARRA },

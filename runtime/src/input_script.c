@@ -181,6 +181,7 @@ static void poll_inject(double secs)
         char kind[16] = { 0 }, a[32] = { 0 }, b[32] = { 0 };
         memset(e, 0, sizeof *e);
         if (sscanf(line, "%15s %31s %31s", kind, a, b) < 2) continue;
+        if (!strcmp(kind, "cheat")) { void w64_truco(const char *); w64_truco(line + 6); w64_log("[inject] %s", line); continue; }
         e->t = secs + 0.05;
         char c3[32] = { 0 };
         sscanf(line, "%*s %*s %*s %31s", c3);

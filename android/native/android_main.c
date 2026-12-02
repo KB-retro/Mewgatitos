@@ -160,3 +160,24 @@ Java_ch_plum_mewgenics_MewActivity_nativeSetPaused(JNIEnv *env, jclass cls, jboo
     (void)env; (void)cls;
     w64_set_paused(on ? 1 : 0);
 }
+
+/* cheats menu (runtime/src/trucos.c): run a command of the game's developer console; list what the
+ * current scene registered (' '-separated) */
+void w64_truco(const char *line);
+unsigned w64_trucos_names(char *out, size_t n);
+__attribute__((visibility("default"))) JNIEXPORT void JNICALL
+Java_ch_plum_mewgenics_MewActivity_nativeTruco(JNIEnv *env, jclass cls, jstring cmd)
+{
+    (void)cls;
+    if (!cmd) return;
+    const char *s = (*env)->GetStringUTFChars(env, cmd, NULL);
+    if (s) { w64_truco(s); (*env)->ReleaseStringUTFChars(env, cmd, s); }
+}
+__attribute__((visibility("default"))) JNIEXPORT jstring JNICALL
+Java_ch_plum_mewgenics_MewActivity_nativeTrucos(JNIEnv *env, jclass cls)
+{
+    (void)cls;
+    static char buf[4096];
+    w64_trucos_names(buf, sizeof buf);
+    return (*env)->NewStringUTF(env, buf);
+}
