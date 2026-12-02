@@ -25,6 +25,14 @@ final class UiMando {
     static View editando;
     private static final java.util.WeakHashMap<View, android.graphics.drawable.Drawable> MARCO_EDICION = new java.util.WeakHashMap<>();
 
+    /** Element marked by an explicit selection (quick menu), independent of Android's focus. */
+    static View marcado;
+    static void marcar(View v) {
+        if (marcado != null && marcado != v) { if (editando == marcado) editando = null; marcado.setForeground(null); }
+        marcado = v;
+        if (v != null) v.setForeground(editando == v ? MARCO_EDICION.get(v) : MARCO.get(v));
+    }
+
     static boolean esSelector(View v) { return v != null && v.getTag() instanceof java.util.function.IntConsumer; }
 
     /** A on a selector: start or end editing it. */
@@ -38,7 +46,7 @@ final class UiMando {
     static void terminarEdicion() {
         View v = editando;
         editando = null;
-        if (v != null) v.setForeground(v.hasFocus() || v.isFocused() ? marcoDe(v) : null);
+        if (v != null) v.setForeground(v == marcado || v.hasFocus() || v.isFocused() ? marcoDe(v) : null);
     }
     private static final java.util.WeakHashMap<View, android.graphics.drawable.Drawable> MARCO = new java.util.WeakHashMap<>();
     private static android.graphics.drawable.Drawable marcoDe(View v) { return MARCO.get(v); }

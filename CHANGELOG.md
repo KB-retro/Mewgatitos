@@ -9,6 +9,9 @@
 - Ajustes «◀ ▶» con mando: A entra a editar (marco blanco), izquierda/derecha cambian el valor, A o B
   terminan; sin editar, izquierda/derecha se mueven entre opciones. En el lanzador y en el menú rápido.
 - Calidad gráfica: izquierda/derecha recorren los cuatro perfiles.
+- Menú rápido con mando: la selección la lleva el propio menú (fila y columna), así que se puede recorrer
+  todo, también la fila de acciones, aunque antes se haya tocado la pantalla; «Continuar» ya no es naranja
+  para que el halo se vea.
 - Menú rápido rediseñado para 16:9 y 4:3: acciones en rejilla (6 por fila en pantallas anchas, 3 en
   estrechas) y ajustes en lista (nombre a la izquierda, selector ancho a la derecha), sin textos cortados.
 - Selección con mando: solo el halo, sin zoom (las filas anchas se salían de su sitio y la animación iba a

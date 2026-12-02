@@ -354,6 +354,8 @@ public class MewActivity extends SDLActivity {
             return true;
         }
         if (abre || (menuAbierto && (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B))) {
+            abiertoConMando = (event.getSource() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+                    || (event.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK || k == KeyEvent.KEYCODE_BUTTON_MODE;
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) alternarMenu();
             return true;
         }
@@ -361,9 +363,9 @@ public class MewActivity extends SDLActivity {
             int dir = k == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP : k == KeyEvent.KEYCODE_DPAD_DOWN ? View.FOCUS_DOWN
                     : k == KeyEvent.KEYCODE_DPAD_LEFT ? View.FOCUS_LEFT : k == KeyEvent.KEYCODE_DPAD_RIGHT ? View.FOCUS_RIGHT : 0;
             if (dir != 0) { if (event.getAction() == KeyEvent.ACTION_DOWN) navegarMenu(dir); return true; }
-            View foco = menu.findFocus();
-            if ((k == KeyEvent.KEYCODE_BUTTON_A || k == KeyEvent.KEYCODE_DPAD_CENTER) && UiMando.esSelector(foco)) {
-                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) UiMando.alternarEdicion(foco);
+            if (k == KeyEvent.KEYCODE_BUTTON_A || k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_BUTTON_START
+                    || k == KeyEvent.KEYCODE_ENTER) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) pulsarSeleccion();
                 return true;
             }
             int mapa = k;
@@ -427,6 +429,7 @@ public class MewActivity extends SDLActivity {
     }
 
     private long ultimoToggle;
+    private boolean abiertoConMando;
     private void alternarMenu() {
         long now = android.os.SystemClock.uptimeMillis();
         if (now - ultimoToggle < 300) return;                   // key event + back callback of one press
@@ -436,9 +439,11 @@ public class MewActivity extends SDLActivity {
         boolean ver = menu.getVisibility() != View.VISIBLE;
         menu.setVisibility(ver ? View.VISIBLE : View.GONE);
         pausar(ver);
+        if (!ver) { UiMando.terminarEdicion(); UiMando.marcar(null); }
         if (ver) {
             menu.bringToFront();
-            if (primerBoton != null) primerBoton.requestFocus();      // works once a key (Back, D-pad) left touch mode
+            selR = 0; selC = 0;
+            if (abiertoConMando) seleccionar(0, 0);
             menu.setAlpha(0f);
             menu.animate().alpha(1f).setDuration(160).start();
             if (menuPanel != null) {
@@ -452,6 +457,7 @@ public class MewActivity extends SDLActivity {
     }
     private void cerrarMenu() {
         UiMando.terminarEdicion();
+        UiMando.marcar(null);
         if (menu != null && menu.getVisibility() == View.VISIBLE) { menu.setVisibility(View.GONE); pausar(false); }
     }
 
@@ -550,28 +556,56 @@ public class MewActivity extends SDLActivity {
     /** Controller grid of the quick menu: rows of focusable views, top to bottom. */
     private final java.util.List<java.util.List<View>> rejilla = new java.util.ArrayList<>();
 
+    /** Selection in the quick menu, kept by the menu itself (row, column of rejilla). */
+    private int selR, selC;
+    private View seleccionado() {
+        if (rejilla.isEmpty()) return null;
+        selR = Math.max(0, Math.min(selR, rejilla.size() - 1));
+        java.util.List<View> f = rejilla.get(selR);
+        selC = Math.max(0, Math.min(selC, f.size() - 1));
+        return f.get(selC);
+    }
+    private void seleccionar(int r, int c) {
+        selR = r; selC = c;
+        View v = seleccionado();
+        UiMando.marcar(v);
+        if (v != null && menuPanel instanceof ScrollView) {         // keep it in view on short screens
+            android.graphics.Rect rc = new android.graphics.Rect();
+            v.getDrawingRect(rc);
+            ((ScrollView) menuPanel).offsetDescendantRectToMyCoords(v, rc);
+            ((ScrollView) menuPanel).requestChildRectangleOnScreen(v, rc, false);
+        }
+    }
+
     private void navegarMenu(int d) {
-        View f = menu.findFocus();
-        if (f == null) { if (primerBoton != null) primerBoton.requestFocusFromTouch(); return; }
-        int r = -1, c = -1;
-        for (int i = 0; i < rejilla.size() && r < 0; i++) { int j = rejilla.get(i).indexOf(f); if (j >= 0) { r = i; c = j; } }
-        if (r < 0) { if (primerBoton != null) primerBoton.requestFocusFromTouch(); return; }
-        java.util.List<View> fila = rejilla.get(r);
+        View f = seleccionado();
+        if (f == null) return;
+        if (UiMando.marcado != f) { seleccionar(selR, selC); return; }   // first press: show where we are
         if (UiMando.editando == f) {                            // editing a selector: left/right change it
             if (d == View.FOCUS_LEFT || d == View.FOCUS_RIGHT) UiMando.pasar(f, d == View.FOCUS_RIGHT ? 1 : -1);
             return;
         }
+        java.util.List<View> fila = rejilla.get(selR);
         if (d == View.FOCUS_LEFT || d == View.FOCUS_RIGHT) {
-            int j = c + (d == View.FOCUS_RIGHT ? 1 : -1);
-            if (j >= 0 && j < fila.size()) fila.get(j).requestFocusFromTouch();
+            int j = selC + (d == View.FOCUS_RIGHT ? 1 : -1);
+            if (j >= 0 && j < fila.size()) seleccionar(selR, j);
             return;
         }
-        int i = r + (d == View.FOCUS_DOWN ? 1 : -1);
+        int i = selR + (d == View.FOCUS_DOWN ? 1 : -1);
         if (i < 0 || i >= rejilla.size()) return;
         java.util.List<View> sig = rejilla.get(i);
         // keep the relative column between rows of different width
-        int j = fila.size() == sig.size() ? c : Math.round((float) c * (sig.size() - 1) / Math.max(1, fila.size() - 1));
-        sig.get(Math.max(0, Math.min(j, sig.size() - 1))).requestFocusFromTouch();
+        int j = fila.size() == sig.size() ? selC : Math.round((float) selC * (sig.size() - 1) / Math.max(1, fila.size() - 1));
+        seleccionar(i, j);
+    }
+
+    /** A / Start on the selected element. */
+    private void pulsarSeleccion() {
+        View v = seleccionado();
+        if (v == null) return;
+        if (UiMando.marcado != v) { seleccionar(selR, selC); return; }
+        if (UiMando.esSelector(v)) UiMando.alternarEdicion(v);
+        else v.performClick();
     }
 
     private void construirMenu() {
@@ -634,7 +668,8 @@ public class MewActivity extends SDLActivity {
                 filaVista = new java.util.ArrayList<>();
                 rejilla.add(filaVista);
             }
-            Button b = accion(fila, nombres[k], k == 0, acciones[k]);
+            Button b = accion(fila, nombres[k], false, acciones[k]);
+            if (k == 0) b.setTextColor(ACENTO);                  // Continuar: highlighted by its text, so the halo shows
             filaVista.add(b);
         }
 
@@ -681,8 +716,7 @@ public class MewActivity extends SDLActivity {
             construirMenu();
             menu.setVisibility(View.VISIBLE);
             menu.bringToFront();
-            java.util.List<View> ult = rejilla.get(rejilla.size() - 1);
-            ult.get(0).requestFocusFromTouch();
+            seleccionar(rejilla.size() - 1, 0);
         });
         resaltarFoco(reset);
         LinearLayout.LayoutParams lpr = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
