@@ -68,7 +68,11 @@ public class MewActivity extends SDLActivity {
     private TextView banner;
 
     @Override protected void onCreate(Bundle b) {
+        // full screen before SDL lays out its surface: otherwise the view starts inset by the status and
+        // navigation bars (black bands top and bottom) until the game toggles its window mode
+        Launcher.inmersivo(this);
         super.onCreate(b);
+        Launcher.inmersivo(this);
         if (mSurface == null) return;
 
         // ---- options for the runtime (read by the game thread, which starts later)
@@ -302,6 +306,8 @@ public class MewActivity extends SDLActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        Launcher.inmersivo(this);
+        if (mLayout != null) mLayout.requestApplyInsets();
         if (mSurface != null) aplicarEnVivo();
         ui.removeCallbacks(tickLogros);
         ui.postDelayed(tickLogros, 1000);
@@ -372,9 +378,11 @@ public class MewActivity extends SDLActivity {
         if (dir != 0 && now - ultimoMovimiento > 220) {
             ultimoMovimiento = now;
             View f = menu.findFocus();
+            if ((dir == View.FOCUS_LEFT || dir == View.FOCUS_RIGHT) && UiMando.pasar(f, dir == View.FOCUS_RIGHT ? 1 : -1)) return true;
             View n = f != null ? f.focusSearch(dir) : null;
-            if (n != null && esDelMenu(n)) n.requestFocus();
-            else if (f == null && menuPanel != null) menuPanel.requestFocus(View.FOCUS_DOWN);
+            // requestFocusFromTouch: leaves Android's touch mode, in which nothing can hold the focus
+            if (f == null) { if (primerBoton != null) primerBoton.requestFocusFromTouch(); }
+            else if (n != null && esDelMenu(n)) n.requestFocusFromTouch();
         }
         return true;
     }
@@ -407,7 +415,7 @@ public class MewActivity extends SDLActivity {
         pausar(ver);
         if (ver) {
             menu.bringToFront();
-            if (primerBoton != null) primerBoton.requestFocus();
+            if (primerBoton != null) primerBoton.requestFocus();      // works once a key (Back, D-pad) left touch mode
             menu.setAlpha(0f);
             menu.animate().alpha(1f).setDuration(160).start();
             if (menuPanel != null) {
@@ -511,15 +519,7 @@ public class MewActivity extends SDLActivity {
         return c;
     }
 
-    /** A visible frame on the view that has the controller focus. */
-    private void resaltarFoco(View v) {
-        v.setFocusable(true);
-        v.setOnFocusChangeListener((x, f) -> {
-            x.setScaleX(f ? 1.06f : 1f); x.setScaleY(f ? 1.06f : 1f);
-            if (x.getBackground() instanceof GradientDrawable)
-                ((GradientDrawable) x.getBackground().mutate()).setStroke(f ? dp(3) : 0, Color.WHITE);
-        });
-    }
+    private void resaltarFoco(View v) { UiMando.foco(v, 12); }
 
     private void construirMenu() {
         if (mLayout == null) return;
@@ -570,31 +570,23 @@ public class MewActivity extends SDLActivity {
                 .show());
 
         LinearLayout a2 = fila(p, 14);
-        celda(a2, "Filtro").addView(lista(Opciones.FILTRO_NOMBRES, Opciones.clamp(Opciones.get(this, Opciones.FILTRO), Opciones.FILTRO_NOMBRES.length), pos -> {
+        int fondoSel = Color.rgb(52, 42, 66);
+        celda(a2, "Filtro").addView(UiMando.ciclo(this, Opciones.FILTRO_NOMBRES,
+                Opciones.clamp(Opciones.get(this, Opciones.FILTRO), Opciones.FILTRO_NOMBRES.length), TEXTO, fondoSel, pos -> {
             Opciones.prefs(this).edit().putInt(Opciones.FILTRO, pos).apply();
             aplicarEnVivo();
         }));
-        LinearLayout ci = celda(a2, "Intensidad");
-        SeekBar sb = new SeekBar(this);
-        sb.setMax(100);
-        sb.setProgress(Opciones.get(this, Opciones.FILTRO_FUERZA));
-        sb.setProgressTintList(ColorStateList.valueOf(ACENTO));
-        sb.setThumbTintList(ColorStateList.valueOf(ACENTO));
-        sb.setKeyProgressIncrement(10);
-        resaltarFoco(sb);
-        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar s, int v, boolean user) {
-                if (user) { Opciones.prefs(MewActivity.this).edit().putInt(Opciones.FILTRO_FUERZA, v).apply(); aplicarEnVivo(); }
-            }
-            @Override public void onStartTrackingTouch(SeekBar s) {}
-            @Override public void onStopTrackingTouch(SeekBar s) {}
-        });
-        ci.addView(sb, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
-        celda(a2, "FPS").addView(lista(Opciones.FPS_NOMBRES, Opciones.clamp(Opciones.get(this, Opciones.FPS), Opciones.FPS_NOMBRES.length), pos -> {
+        celda(a2, "Intensidad").addView(UiMando.ciclo(this, UiMando.porcentajes(),
+                Math.round(Opciones.get(this, Opciones.FILTRO_FUERZA) / 10f), TEXTO, fondoSel, pos -> {
+            Opciones.prefs(this).edit().putInt(Opciones.FILTRO_FUERZA, pos * 10).apply();
+            aplicarEnVivo();
+        }));
+        celda(a2, "FPS").addView(UiMando.ciclo(this, Opciones.FPS_NOMBRES,
+                Opciones.clamp(Opciones.get(this, Opciones.FPS), Opciones.FPS_NOMBRES.length), TEXTO, fondoSel, pos -> {
             Opciones.prefs(this).edit().putInt(Opciones.FPS, pos).apply();
             aplicarEnVivo();
         }));
-        celda(a2, "Vibración").addView(lista(Opciones.VIB_NOMBRES, Opciones.vibracion(this), pos -> {
+        celda(a2, "Vibración").addView(UiMando.ciclo(this, Opciones.VIB_NOMBRES, Opciones.vibracion(this), TEXTO, fondoSel, pos -> {
             Opciones.prefs(this).edit().putInt(Opciones.VIB_NIVEL, pos).apply();
             Logros.vibrar(this, pos, 40);
         }));

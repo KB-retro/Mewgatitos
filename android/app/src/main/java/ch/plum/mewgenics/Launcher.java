@@ -102,6 +102,7 @@ public class Launcher extends Activity {
         b.setTextColor(principal ? Color.rgb(30, 20, 10) : TEXTO);
         b.setBackground(fondo(principal ? ACENTO : Color.rgb(60, 48, 78), 14));
         b.setPadding(dp(18), dp(principal ? 14 : 10), dp(18), dp(principal ? 14 : 10));
+        UiMando.foco(b, 14);
         return b;
     }
 
@@ -167,6 +168,7 @@ public class Launcher extends Activity {
         play.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
         play.setLetterSpacing(0.08f);
         play.setOnClickListener(v -> startGame());
+        play.setFocusableInTouchMode(false);
         play.setElevation(dp(8));
         fila.addView(play, new LinearLayout.LayoutParams(dp(210), dp(70)));
         // el botón Jugar late suavemente
@@ -284,42 +286,17 @@ public class Launcher extends Activity {
         card.addView(t);
     }
 
-    /** Lista desplegable con texto claro sobre fondo oscuro. */
+    /** Selector «◀ valor ▶» (táctil y mando). */
     private void selector(LinearLayout card, String etiqueta, String[] nombres, String key) {
         TextView l = text(etiqueta, 14, TEXTO, false);
         l.setPadding(0, dp(8), 0, 0);
         card.addView(l);
-        ArrayAdapter<String> ad = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, nombres) {
-            @Override public View getView(int pos, View cv, ViewGroup parent) {
-                TextView t = (TextView) super.getView(pos, cv, parent);
-                t.setTextColor(TEXTO);
-                t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-                return t;
-            }
-            @Override public View getDropDownView(int pos, View cv, ViewGroup parent) {
-                TextView t = (TextView) super.getDropDownView(pos, cv, parent);
-                t.setTextColor(TEXTO);
-                t.setBackgroundColor(TARJETA);
-                t.setPadding(dp(14), dp(12), dp(14), dp(12));
-                return t;
-            }
-        };
-        ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        Spinner sp = new Spinner(this, Spinner.MODE_DROPDOWN);
-        sp.setAdapter(ad);
-        sp.setPopupBackgroundDrawable(fondo(TARJETA, 10));
-        sp.setBackground(fondo(Color.rgb(52, 42, 66), 10));
-        sp.setPadding(dp(8), dp(6), dp(8), dp(6));
-        sp.setSelection(Opciones.clamp(Opciones.VIB_NIVEL.equals(key) ? Opciones.vibracion(this) : Opciones.get(this, key), nombres.length));
-        sp.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
-                Opciones.prefs(Launcher.this).edit().putInt(key, pos).apply();
-            }
-            @Override public void onNothingSelected(AdapterView<?> p) {}
-        });
+        int sel = Opciones.clamp(Opciones.VIB_NIVEL.equals(key) ? Opciones.vibracion(this) : Opciones.get(this, key), nombres.length);
+        LinearLayout c = UiMando.ciclo(this, nombres, sel, TEXTO, Color.rgb(52, 42, 66),
+                pos -> Opciones.prefs(Launcher.this).edit().putInt(key, pos).apply());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(4);
-        card.addView(sp, lp);
+        card.addView(c, lp);
     }
 
     private void casilla(LinearLayout card, String etiqueta, String key) {
@@ -330,29 +307,17 @@ public class Launcher extends Activity {
         cb.setButtonTintList(ColorStateList.valueOf(ACENTO));
         cb.setPadding(dp(4), dp(8), 0, dp(4));
         cb.setChecked(Opciones.flag(this, key));
+        UiMando.foco(cb, 10);
         cb.setOnCheckedChangeListener((v, on) -> Opciones.prefs(this).edit().putBoolean(key, on).apply());
         card.addView(cb);
     }
 
     private void deslizador(LinearLayout card, String etiqueta, String key) {
-        TextView l = text("", 14, TEXTO, false);
+        TextView l = text(etiqueta, 14, TEXTO, false);
         l.setPadding(0, dp(10), 0, 0);
         card.addView(l);
-        SeekBar sb = new SeekBar(this);
-        sb.setMax(100);
-        sb.setProgress(Opciones.get(this, key));
-        sb.setProgressTintList(ColorStateList.valueOf(ACENTO));
-        sb.setThumbTintList(ColorStateList.valueOf(ACENTO));
-        l.setText(etiqueta + ": " + sb.getProgress() + " %");
-        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar s, int p, boolean user) {
-                l.setText(etiqueta + ": " + p + " %");
-                if (user) Opciones.prefs(Launcher.this).edit().putInt(key, p).apply();
-            }
-            @Override public void onStartTrackingTouch(SeekBar s) {}
-            @Override public void onStopTrackingTouch(SeekBar s) {}
-        });
-        card.addView(sb);
+        card.addView(UiMando.ciclo(this, UiMando.porcentajes(), Math.round(Opciones.get(this, key) / 10f), TEXTO, Color.rgb(52, 42, 66),
+                pos -> Opciones.prefs(Launcher.this).edit().putInt(key, pos * 10).apply()));
     }
 
     private static final String[] PESTANAS = { "🎮 Juego", "🖥 Pantalla", "🎨 Gráficos", "👆 Controles", "🕹 Mando", "⚡ Rendimiento" };
@@ -365,7 +330,8 @@ public class Launcher extends Activity {
             TextView t = text(PESTANAS[i], 15, i == pestana ? Color.rgb(30, 20, 10) : TEXTO, true);
             t.setPadding(dp(14), dp(10), dp(10), dp(10));
             t.setBackground(fondo(i == pestana ? ACENTO : Color.argb(90, 70, 56, 60), 12));
-            t.setOnClickListener(v -> { pestana = k; construirOpciones(); });
+            t.setOnClickListener(v -> { pestana = k; construirOpciones(); if (pestanas.getChildAt(k) != null) pestanas.getChildAt(k).requestFocus(); });
+            UiMando.foco(t, 12);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.bottomMargin = dp(6);
             pestanas.addView(t, lp);
@@ -520,6 +486,7 @@ public class Launcher extends Activity {
         b.setLineSpacing(dp(2), 1f);
         b.setBackground(fondo(Color.argb(190, 40, 30, 34), 16));
         b.setPadding(dp(2), dp(4), dp(2), dp(4));
+        UiMando.foco(b, 16);
         return b;
     }
 
@@ -577,6 +544,18 @@ public class Launcher extends Activity {
                 .setView(sv)
                 .setPositiveButton("Cerrar", null)
                 .show();
+    }
+
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+        int k = e.getKeyCode();
+        if (k == android.view.KeyEvent.KEYCODE_BUTTON_A)
+            e = new android.view.KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), android.view.KeyEvent.KEYCODE_DPAD_CENTER,
+                    e.getRepeatCount(), e.getMetaState(), e.getDeviceId(), e.getScanCode(), e.getFlags(), android.view.InputDevice.SOURCE_DPAD);
+        else if (k == android.view.KeyEvent.KEYCODE_BUTTON_B) {
+            if (e.getAction() == android.view.KeyEvent.ACTION_UP) onBackPressed();
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
     }
 
     @Override public void onBackPressed() {

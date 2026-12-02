@@ -8,7 +8,11 @@
 - Logros integrados: la lista completa (título, descripción, % de jugadores) se mete en el APK al compilarlo
   (`tools/fetch_achievements.py`); la app no se conecta a Steam ni pide Internet. Se desbloquean
   internamente y la copia de seguridad guarda su progreso. El texto no se guarda en el repositorio.
-- Las barras de Android se vuelven a ocultar al volver al juego o al lanzador.
+- Barras de Android: el juego arranca ya a pantalla completa (antes la imagen quedaba encogida con bandas
+  negras arriba y abajo hasta abrir los ajustes del juego); se vuelven a ocultar al volver al frente.
+- Mando: los desplegables y el deslizador se cambian por selectores «◀ valor ▶» (cruceta, stick o A);
+  marco de selección nuevo (borde redondeado con brillo y zoom suave) en el lanzador y el menú rápido; en
+  el lanzador A pulsa y B vuelve.
 
 
 ## 0.6.0 (Mewgatitos)
