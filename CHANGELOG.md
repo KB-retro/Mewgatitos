@@ -6,6 +6,11 @@
 - Mando en el lanzador: navegación con reglas fijas (arriba/abajo en orden dentro de cada columna, derecha
   entra en las opciones, izquierda o B vuelve a las secciones, L1/R1 cambian de sección, recorrer las
   secciones las abre). Stick fluido en lanzador y menú rápido: un paso al empujar y repetición constante.
+- Ajustes «◀ ▶» con mando: A entra a editar (marco blanco), izquierda/derecha cambian el valor, A o B
+  terminan; sin editar, izquierda/derecha se mueven entre opciones. En el lanzador y en el menú rápido.
+- Calidad gráfica: izquierda/derecha recorren los cuatro perfiles.
+- Menú rápido rediseñado para 16:9 y 4:3: acciones en rejilla (6 por fila en pantallas anchas, 3 en
+  estrechas) y ajustes en lista (nombre a la izquierda, selector ancho a la derecha), sin textos cortados.
 - Selección con mando: solo el halo, sin zoom (las filas anchas se salían de su sitio y la animación iba a
   tirones).
 - Rendimiento: subsección «Calidad gráfica» con cuatro perfiles (Ligero, Normal, HD, Máximo) que ajustan

@@ -21,6 +21,28 @@ final class UiMando {
 
     static final int ACENTO = Color.rgb(255, 196, 92);
 
+    /** Selector being edited with the controller (A enters, left/right change, A or B leave), or null. */
+    static View editando;
+    private static final java.util.WeakHashMap<View, android.graphics.drawable.Drawable> MARCO_EDICION = new java.util.WeakHashMap<>();
+
+    static boolean esSelector(View v) { return v != null && v.getTag() instanceof java.util.function.IntConsumer; }
+
+    /** A on a selector: start or end editing it. */
+    static void alternarEdicion(View v) {
+        if (!esSelector(v)) return;
+        if (editando == v) { terminarEdicion(); return; }
+        terminarEdicion();
+        editando = v;
+        v.setForeground(MARCO_EDICION.get(v));
+    }
+    static void terminarEdicion() {
+        View v = editando;
+        editando = null;
+        if (v != null) v.setForeground(v.hasFocus() || v.isFocused() ? marcoDe(v) : null);
+    }
+    private static final java.util.WeakHashMap<View, android.graphics.drawable.Drawable> MARCO = new java.util.WeakHashMap<>();
+    private static android.graphics.drawable.Drawable marcoDe(View v) { return MARCO.get(v); }
+
     private static int dp(Context c, float v) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.getResources().getDisplayMetrics());
     }
@@ -43,10 +65,18 @@ final class UiMando {
         LayerDrawable marco = new LayerDrawable(new android.graphics.drawable.Drawable[] { halo, borde });
         int in = dp(c, 3);
         marco.setLayerInset(1, in, in, in, in);
+        MARCO.put(v, marco);
+        // editing look: a solid bright border and a warm fill
+        GradientDrawable ed = new GradientDrawable();
+        ed.setCornerRadius(dp(c, radio));
+        ed.setStroke(dp(c, 3), Color.WHITE);
+        ed.setColor(Color.argb(55, 255, 170, 60));
+        MARCO_EDICION.put(v, ed);
         View.OnFocusChangeListener previo = v.getOnFocusChangeListener();
         v.setOnFocusChangeListener((x, f) -> {
             if (previo != null) previo.onFocusChange(x, f);
-            x.setForeground(f ? marco : null);         // only the halo: no zoom (wide rows would spill out)
+            if (!f && editando == x) editando = null;
+            x.setForeground(f ? (editando == x ? MARCO_EDICION.get(x) : marco) : null);   // only the halo, no zoom
         });
     }
 
@@ -90,7 +120,8 @@ final class UiMando {
         l.setClickable(true);
         l.setOnClickListener(v -> paso.accept(1));
         l.setOnKeyListener((v, k, e) -> {
-            if (e.getAction() != KeyEvent.ACTION_DOWN) return k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT;
+            if (e.getAction() != KeyEvent.ACTION_DOWN) return editando == v && (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT);
+            if (editando != v) return false;
             if (k == KeyEvent.KEYCODE_DPAD_LEFT) { paso.accept(-1); return true; }
             if (k == KeyEvent.KEYCODE_DPAD_RIGHT) { paso.accept(1); return true; }
             return false;
@@ -103,7 +134,7 @@ final class UiMando {
     /** Step a ciclo() selector (from a stick), returns false if v is not one. */
     @SuppressWarnings("unchecked")
     static boolean pasar(View v, int d) {
-        if (v != null && v.getTag() instanceof java.util.function.IntConsumer) { ((java.util.function.IntConsumer) v.getTag()).accept(d); return true; }
+        if (v != null && v == editando && v.getTag() instanceof java.util.function.IntConsumer) { ((java.util.function.IntConsumer) v.getTag()).accept(d); return true; }
         return false;
     }
 

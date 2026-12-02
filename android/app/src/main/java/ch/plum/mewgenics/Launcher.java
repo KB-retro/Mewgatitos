@@ -696,15 +696,42 @@ public class Launcher extends Activity {
             }
             return;
         }
-        // in the options column
-        if ((d == View.FOCUS_LEFT || d == View.FOCUS_RIGHT) && UiMando.pasar(f, d == View.FOCUS_RIGHT ? 1 : -1)) return;
-        if (d == View.FOCUS_LEFT) { enfocar(pestanas.getChildAt(pestana)); return; }
-        if (d == View.FOCUS_UP || d == View.FOCUS_DOWN) {
-            java.util.List<View> c = new java.util.ArrayList<>();
-            enfocables(opciones, c);
-            int i = c.indexOf(f) + (d == View.FOCUS_DOWN ? 1 : -1);
-            if (i >= 0 && i < c.size()) enfocar(c.get(i));
+        // in the options column: a selector being edited takes left/right, up/down are ignored meanwhile
+        if (UiMando.editando == f) {
+            if (d == View.FOCUS_LEFT || d == View.FOCUS_RIGHT) UiMando.pasar(f, d == View.FOCUS_RIGHT ? 1 : -1);
+            return;
         }
+        java.util.List<View> fila = filaDe(f);
+        int col = fila.indexOf(f);
+        if (d == View.FOCUS_LEFT || d == View.FOCUS_RIGHT) {
+            int j = col + (d == View.FOCUS_RIGHT ? 1 : -1);
+            if (j >= 0 && j < fila.size()) enfocar(fila.get(j));               // e.g. the four quality profiles
+            else if (d == View.FOCUS_LEFT) enfocar(pestanas.getChildAt(pestana));
+            return;
+        }
+        // up/down: the next item outside this row, keeping the column where the next row has several
+        java.util.List<View> c = new java.util.ArrayList<>();
+        enfocables(opciones, c);
+        int i = c.indexOf(f);
+        if (d == View.FOCUS_DOWN) { i = c.indexOf(fila.get(fila.size() - 1)) + 1; }
+        else { i = c.indexOf(fila.get(0)) - 1; }
+        if (i < 0 || i >= c.size()) return;
+        java.util.List<View> sig = filaDe(c.get(i));
+        enfocar(sig.get(Math.min(Math.max(col, 0), sig.size() - 1)));
+    }
+
+    /** The focusable siblings that sit side by side with v (a horizontal row), or just v. */
+    private static java.util.List<View> filaDe(View v) {
+        java.util.List<View> r = new java.util.ArrayList<>();
+        if (v.getParent() instanceof LinearLayout && ((LinearLayout) v.getParent()).getOrientation() == LinearLayout.HORIZONTAL) {
+            LinearLayout p = (LinearLayout) v.getParent();
+            for (int i = 0; i < p.getChildCount(); i++) {
+                View x = p.getChildAt(i);
+                if (x.getVisibility() == View.VISIBLE && x.isFocusable() && x.isEnabled()) r.add(x);
+            }
+        }
+        if (!r.contains(v)) { r.clear(); r.add(v); }
+        return r;
     }
 
     private static int direccion(int k) {
@@ -724,6 +751,14 @@ public class Launcher extends Activity {
         if (d != 0) { if (down) navegar(d); return true; }
         if (k == android.view.KeyEvent.KEYCODE_BUTTON_L1 || k == android.view.KeyEvent.KEYCODE_BUTTON_R1) {
             if (down && e.getRepeatCount() == 0 && enPanel()) irSeccion(pestana + (k == android.view.KeyEvent.KEYCODE_BUTTON_R1 ? 1 : -1), true);
+            return true;
+        }
+        if (k == android.view.KeyEvent.KEYCODE_BUTTON_A && UiMando.esSelector(getCurrentFocus())) {
+            if (down && e.getRepeatCount() == 0) UiMando.alternarEdicion(getCurrentFocus());
+            return true;
+        }
+        if (k == android.view.KeyEvent.KEYCODE_BUTTON_B && UiMando.editando != null) {
+            if (down) UiMando.terminarEdicion();
             return true;
         }
         if (k == android.view.KeyEvent.KEYCODE_BUTTON_A)

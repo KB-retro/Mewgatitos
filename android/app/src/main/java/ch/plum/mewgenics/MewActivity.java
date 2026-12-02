@@ -349,11 +349,23 @@ public class MewActivity extends SDLActivity {
         int k = event.getKeyCode();
         boolean menuAbierto = menu != null && menu.getVisibility() == View.VISIBLE;
         boolean abre = (k == KeyEvent.KEYCODE_BACK && menuRapido()) || k == KeyEvent.KEYCODE_BUTTON_MODE;
+        if (menuAbierto && UiMando.editando != null && (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B)) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN) UiMando.terminarEdicion();
+            return true;
+        }
         if (abre || (menuAbierto && (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B))) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) alternarMenu();
             return true;
         }
         if (menuAbierto) {
+            int dir = k == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP : k == KeyEvent.KEYCODE_DPAD_DOWN ? View.FOCUS_DOWN
+                    : k == KeyEvent.KEYCODE_DPAD_LEFT ? View.FOCUS_LEFT : k == KeyEvent.KEYCODE_DPAD_RIGHT ? View.FOCUS_RIGHT : 0;
+            if (dir != 0) { if (event.getAction() == KeyEvent.ACTION_DOWN) navegarMenu(dir); return true; }
+            View foco = menu.findFocus();
+            if ((k == KeyEvent.KEYCODE_BUTTON_A || k == KeyEvent.KEYCODE_DPAD_CENTER) && UiMando.esSelector(foco)) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) UiMando.alternarEdicion(foco);
+                return true;
+            }
             int mapa = k;
             if (k == KeyEvent.KEYCODE_BUTTON_A || k == KeyEvent.KEYCODE_BUTTON_START) mapa = KeyEvent.KEYCODE_DPAD_CENTER;
             if (mapa != k) event = new KeyEvent(event.getDownTime(), event.getEventTime(), event.getAction(), mapa,
@@ -374,6 +386,7 @@ public class MewActivity extends SDLActivity {
         }
     };
     private void moverFoco(int dir) {
+        if (!rejilla.isEmpty()) { navegarMenu(dir); return; }
         View f = menu.findFocus();
         if ((dir == View.FOCUS_LEFT || dir == View.FOCUS_RIGHT) && UiMando.pasar(f, dir == View.FOCUS_RIGHT ? 1 : -1)) return;
         // requestFocusFromTouch: leaves Android's touch mode, in which nothing can hold the focus
@@ -438,6 +451,7 @@ public class MewActivity extends SDLActivity {
         try { nativeSetPaused(on); } catch (UnsatisfiedLinkError ignored) { }
     }
     private void cerrarMenu() {
+        UiMando.terminarEdicion();
         if (menu != null && menu.getVisibility() == View.VISIBLE) { menu.setVisibility(View.GONE); pausar(false); }
     }
 
@@ -507,6 +521,8 @@ public class MewActivity extends SDLActivity {
     private Button primerBoton;
     private Button accion(LinearLayout f, String t, boolean principal, View.OnClickListener l) {
         Button b = boton(t, principal);
+        b.setSingleLine(true);
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
         if (primerBoton == null) primerBoton = b;
         resaltarFoco(b);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
@@ -531,9 +547,42 @@ public class MewActivity extends SDLActivity {
 
     private void resaltarFoco(View v) { UiMando.foco(v, 12); }
 
+    /** Controller grid of the quick menu: rows of focusable views, top to bottom. */
+    private final java.util.List<java.util.List<View>> rejilla = new java.util.ArrayList<>();
+
+    private void navegarMenu(int d) {
+        View f = menu.findFocus();
+        if (f == null) { if (primerBoton != null) primerBoton.requestFocusFromTouch(); return; }
+        int r = -1, c = -1;
+        for (int i = 0; i < rejilla.size() && r < 0; i++) { int j = rejilla.get(i).indexOf(f); if (j >= 0) { r = i; c = j; } }
+        if (r < 0) { if (primerBoton != null) primerBoton.requestFocusFromTouch(); return; }
+        java.util.List<View> fila = rejilla.get(r);
+        if (UiMando.editando == f) {                            // editing a selector: left/right change it
+            if (d == View.FOCUS_LEFT || d == View.FOCUS_RIGHT) UiMando.pasar(f, d == View.FOCUS_RIGHT ? 1 : -1);
+            return;
+        }
+        if (d == View.FOCUS_LEFT || d == View.FOCUS_RIGHT) {
+            int j = c + (d == View.FOCUS_RIGHT ? 1 : -1);
+            if (j >= 0 && j < fila.size()) fila.get(j).requestFocusFromTouch();
+            return;
+        }
+        int i = r + (d == View.FOCUS_DOWN ? 1 : -1);
+        if (i < 0 || i >= rejilla.size()) return;
+        java.util.List<View> sig = rejilla.get(i);
+        // keep the relative column between rows of different width
+        int j = fila.size() == sig.size() ? c : Math.round((float) c * (sig.size() - 1) / Math.max(1, fila.size() - 1));
+        sig.get(Math.max(0, Math.min(j, sig.size() - 1))).requestFocusFromTouch();
+    }
+
     private void construirMenu() {
         if (mLayout == null) return;
         primerBoton = null;
+        rejilla.clear();
+        DisplayMetrics dmx = getResources().getDisplayMetrics();
+        float anchoDp = dmx.widthPixels / dmx.density;
+        int ancho = (int) Math.min(dmx.widthPixels * 0.94f, dp(860));
+        int porFila = anchoDp >= 760 ? 6 : 3;                  // 6 actions per row on wide screens, 3 on 4:3
+
         menu = new FrameLayout(this);
         menu.setBackgroundColor(Color.argb(170, 0, 0, 0));
         menu.setClickable(true);                                // the game gets no touches while it is open
@@ -542,11 +591,11 @@ public class MewActivity extends SDLActivity {
         LinearLayout p = new LinearLayout(this);
         p.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[] { Color.argb(248, 44, 32, 30), Color.argb(248, 22, 16, 20) });
+                new int[] { Color.argb(250, 44, 32, 30), Color.argb(250, 22, 16, 20) });
         g.setCornerRadius(dp(20));
         g.setStroke(dp(2), Color.argb(160, 255, 170, 80));
         p.setBackground(g);
-        p.setPadding(dp(14), dp(12), dp(14), dp(14));
+        p.setPadding(dp(18), dp(14), dp(18), dp(16));
         p.setClickable(true);                                   // taps on the panel do not close it
 
         TextView t = new TextView(this);
@@ -554,82 +603,123 @@ public class MewActivity extends SDLActivity {
         t.setTextColor(ACENTO);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setPadding(dp(6), 0, 0, 0);
+        t.setPadding(dp(4), 0, 0, dp(4));
         p.addView(t);
 
-        LinearLayout a1 = fila(p, 10);
-        accion(a1, "▶ Continuar", true, v -> alternarMenu());
-        accion(a1, "⏸ Menú del juego", false, v -> { alternarMenu(); enviarEscape(); });
-        accion(a1, "🏆 Logros", false, v -> mostrarLogros());
-        accion(a1, "💾 Copia", false, v -> {
-            Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-            i.addCategory(Intent.CATEGORY_OPENABLE);
-            i.setType("application/zip");
-            i.putExtra(Intent.EXTRA_TITLE, Copias.nombreSugerido());
-            startActivityForResult(i, COPIA);
-        });
-        accion(a1, "🏠 Lanzador", false, v -> {
-            cerrarMenu();
-            startActivity(new Intent(this, Launcher.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
-        });
-        accion(a1, "✕ Salir", false, v -> new android.app.AlertDialog.Builder(this)
-                .setTitle("Salir")
-                .setMessage("¿Cerrar el juego? Lo que no esté guardado se pierde.")
-                .setPositiveButton("Salir", (d, w) -> Launcher.salir(this))
-                .setNegativeButton("Cancelar", null)
-                .show());
+        // ---- actions: a grid
+        String[] nombres = { "▶  Continuar", "⏸  Menú del juego", "🏆  Logros", "💾  Copia", "🏠  Lanzador", "✕  Salir" };
+        View.OnClickListener[] acciones = {
+            v -> alternarMenu(),
+            v -> { alternarMenu(); enviarEscape(); },
+            v -> mostrarLogros(),
+            v -> {
+                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("application/zip");
+                i.putExtra(Intent.EXTRA_TITLE, Copias.nombreSugerido());
+                startActivityForResult(i, COPIA);
+            },
+            v -> { cerrarMenu(); startActivity(new Intent(this, Launcher.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)); },
+            v -> new android.app.AlertDialog.Builder(this)
+                    .setTitle("Salir")
+                    .setMessage("¿Cerrar el juego? Lo que no esté guardado se pierde.")
+                    .setPositiveButton("Salir", (d, w) -> Launcher.salir(this))
+                    .setNegativeButton("Cancelar", null)
+                    .show() };
+        LinearLayout fila = null;
+        java.util.List<View> filaVista = null;
+        for (int k = 0; k < nombres.length; k++) {
+            if (k % porFila == 0) {
+                fila = fila(p, k == 0 ? 8 : 8);
+                filaVista = new java.util.ArrayList<>();
+                rejilla.add(filaVista);
+            }
+            Button b = accion(fila, nombres[k], k == 0, acciones[k]);
+            filaVista.add(b);
+        }
 
-        LinearLayout a2 = fila(p, 14);
+        View sep = new View(this);
+        sep.setBackgroundColor(Color.argb(60, 255, 200, 140));
+        LinearLayout.LayoutParams lps = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        lps.topMargin = dp(14); lps.bottomMargin = dp(6);
+        p.addView(sep, lps);
+
+        // ---- settings: one per row, name on the left, a wide selector on the right
         int fondoSel = Color.rgb(52, 42, 66);
-        celda(a2, "Filtro").addView(UiMando.ciclo(this, Opciones.FILTRO_NOMBRES,
+        ajuste(p, "Filtro", UiMando.ciclo(this, Opciones.FILTRO_NOMBRES,
                 Opciones.clamp(Opciones.get(this, Opciones.FILTRO), Opciones.FILTRO_NOMBRES.length), TEXTO, fondoSel, pos -> {
             Opciones.prefs(this).edit().putInt(Opciones.FILTRO, pos).apply();
             aplicarEnVivo();
         }));
-        celda(a2, "Intensidad").addView(UiMando.ciclo(this, UiMando.porcentajes(),
+        ajuste(p, "Intensidad", UiMando.ciclo(this, UiMando.porcentajes(),
                 Math.round(Opciones.get(this, Opciones.FILTRO_FUERZA) / 10f), TEXTO, fondoSel, pos -> {
             Opciones.prefs(this).edit().putInt(Opciones.FILTRO_FUERZA, pos * 10).apply();
             aplicarEnVivo();
         }));
-        celda(a2, "FPS").addView(UiMando.ciclo(this, Opciones.FPS_NOMBRES,
+        ajuste(p, "Límite de FPS", UiMando.ciclo(this, Opciones.FPS_NOMBRES,
                 Opciones.clamp(Opciones.get(this, Opciones.FPS), Opciones.FPS_NOMBRES.length), TEXTO, fondoSel, pos -> {
             Opciones.prefs(this).edit().putInt(Opciones.FPS, pos).apply();
             aplicarEnVivo();
         }));
-        celda(a2, "Vibración").addView(UiMando.ciclo(this, Opciones.VIB_NOMBRES, Opciones.vibracion(this), TEXTO, fondoSel, pos -> {
+        ajuste(p, "Vibración", UiMando.ciclo(this, Opciones.VIB_NOMBRES, Opciones.vibracion(this), TEXTO, fondoSel, pos -> {
             Opciones.prefs(this).edit().putInt(Opciones.VIB_NIVEL, pos).apply();
             Logros.vibrar(this, pos, 40);
         }));
-        Button reset = boton("↺ Restablecer", false);
-        reset.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        ajuste(p, "Contador de FPS", UiMando.ciclo(this, new String[] { "No", "Sí" }, Opciones.flag(this, Opciones.CONTADOR_FPS) ? 1 : 0,
+                TEXTO, fondoSel, pos -> {
+            Opciones.prefs(this).edit().putBoolean(Opciones.CONTADOR_FPS, pos == 1).apply();
+            mostrarFps(pos == 1);
+        }));
+
+        Button reset = boton("↺  Restablecer ajustes", false);
+        reset.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         reset.setOnClickListener(v -> {
             Opciones.restablecer(this, Opciones.FILTRO, Opciones.FILTRO_FUERZA, Opciones.FPS, Opciones.VIB_NIVEL, Opciones.CONTADOR_FPS);
             aplicarEnVivo();
-            // rebuild the panel so every selector shows its default, keep it open
-            mLayout.removeView(menu);
+            mLayout.removeView(menu);                           // rebuild: every selector shows its default
             menu = null;
             construirMenu();
             menu.setVisibility(View.VISIBLE);
             menu.bringToFront();
-            if (primerBoton != null) primerBoton.requestFocus();
+            java.util.List<View> ult = rejilla.get(rejilla.size() - 1);
+            ult.get(0).requestFocusFromTouch();
         });
         resaltarFoco(reset);
-        celda(a2, " ").addView(reset, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
-        CheckBox cb = new CheckBox(this);
-        cb.setText("Contador FPS");
-        resaltarFoco(cb);
-        cb.setTextColor(TEXTO);
-        cb.setButtonTintList(ColorStateList.valueOf(ACENTO));
-        cb.setChecked(Opciones.flag(this, Opciones.CONTADOR_FPS));
-        cb.setOnCheckedChangeListener((v, on) -> { Opciones.prefs(this).edit().putBoolean(Opciones.CONTADOR_FPS, on).apply(); mostrarFps(on); });
-        celda(a2, " ").addView(cb);
+        LinearLayout.LayoutParams lpr = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        lpr.topMargin = dp(10);
+        p.addView(reset, lpr);
+        java.util.List<View> filaReset = new java.util.ArrayList<>();
+        filaReset.add(reset);
+        rejilla.add(filaReset);
 
-        int ancho = (int) (getResources().getDisplayMetrics().widthPixels * 0.94f);
+        ScrollView sv = new ScrollView(this);                   // only scrolls on very short screens
+        sv.setVerticalScrollBarEnabled(false);
+        sv.addView(p);
         FrameLayout.LayoutParams lpm = new FrameLayout.LayoutParams(ancho, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-        menu.addView(p, lpm);
-        menuPanel = p;
+        lpm.topMargin = dp(10); lpm.bottomMargin = dp(10);
+        menu.addView(sv, lpm);
+        menuPanel = sv;
         menu.setVisibility(View.GONE);
         mLayout.addView(menu, new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    /** A settings row: label | selector. */
+    private void ajuste(LinearLayout p, String nombre, LinearLayout selector) {
+        LinearLayout f = new LinearLayout(this);
+        f.setOrientation(LinearLayout.HORIZONTAL);
+        f.setGravity(Gravity.CENTER_VERTICAL);
+        TextView l = new TextView(this);
+        l.setText(nombre);
+        l.setTextColor(TEXTO);
+        l.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        f.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        f.addView(selector, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.6f));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(6);
+        p.addView(f, lp);
+        java.util.List<View> r = new java.util.ArrayList<>();
+        r.add(selector);
+        rejilla.add(r);
     }
 
     private void mostrarLogros() {
