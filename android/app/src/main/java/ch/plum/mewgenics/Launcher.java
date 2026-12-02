@@ -487,22 +487,27 @@ public class Launcher extends Activity {
         android.os.Process.killProcess(android.os.Process.myPid());
     }
 
-    /** Pantalla completa: sin barra de estado ni de navegación (reaparecen deslizando). */
-    @Override public void onWindowFocusChanged(boolean focus) {
-        super.onWindowFocusChanged(focus);
-        if (!focus) return;
+    /** Pantalla completa: sin barra de estado ni de navegación (reaparecen un momento deslizando). */
+    static void inmersivo(Activity a) {
+        android.view.Window w = a.getWindow();
+        if (Build.VERSION.SDK_INT >= 28)
+            w.getAttributes().layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         if (Build.VERSION.SDK_INT >= 30) {
-            getWindow().setDecorFitsSystemWindows(false);
-            android.view.WindowInsetsController c = getWindow().getInsetsController();
+            w.setDecorFitsSystemWindows(false);
+            android.view.WindowInsetsController c = w.getInsetsController();
             if (c != null) {
                 c.hide(android.view.WindowInsets.Type.statusBars() | android.view.WindowInsets.Type.navigationBars());
                 c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
             }
-        } else {
-            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
-                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
         }
+        w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+    }
+
+    @Override public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus) inmersivo(this);
     }
 
     private Button icono(String emoji, String etiqueta) {
@@ -592,6 +597,7 @@ public class Launcher extends Activity {
         if (animFondo != null) { if (animFondo.isStarted()) animFondo.resume(); else animFondo.start(); }
         if (animJugar != null) { if (animJugar.isStarted()) animJugar.resume(); else animJugar.start(); }
         if (brasas != null) brasas.setActivo(true);
+        inmersivo(this);
         if (play != null && importer == null) refresh();   // p. ej. después de que una tienda bajara los datos
     }
 

@@ -69,47 +69,83 @@ final class Logros {
         return b.length() > 0 ? b.toString() : api;
     }
 
-    /** Lista para el lanzador y el menú rápido. */
+    /** Lista para el lanzador y el menú rápido: todos los logros de Steam (si se descargaron) con los
+     * desbloqueados en este teléfono marcados; si no, solo los desbloqueados. */
     static void rellenar(Activity a, LinearLayout dest, int texto, int tenue, int acento) {
         dest.removeAllViews();
-        List<Logro> ls = leer(a);
         float d = a.getResources().getDisplayMetrics().density;
+        List<Logro> mios = leer(a);
+        java.util.Map<String, Logro> porApi = new java.util.HashMap<>();
+        for (Logro l : mios) porApi.put(l.api, l);
+        List<LogrosSteam.Info> todos = LogrosSteam.leer(a);
+        DateFormat df = DateFormat.getDateInstance(DateFormat.MEDIUM);
+
         TextView cab = new TextView(a);
-        cab.setText(ls.isEmpty() ? "Todavía no has desbloqueado ningún logro en este teléfono."
-                : ls.size() + (ls.size() == 1 ? " logro desbloqueado" : " logros desbloqueados"));
-        cab.setTextColor(ls.isEmpty() ? tenue : acento);
-        cab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        int conseguidos = 0;
+        if (!todos.isEmpty()) for (LogrosSteam.Info i : todos) if (porApi.containsKey(i.api)) conseguidos++;
+        cab.setText(todos.isEmpty() ? mios.size() + " desbloqueados en este teléfono"
+                : conseguidos + " de " + todos.size() + " desbloqueados");
+        cab.setTextColor(acento);
+        cab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         cab.setTypeface(Typeface.DEFAULT_BOLD);
-        cab.setPadding(0, 0, 0, (int) (8 * d));
         dest.addView(cab);
-        DateFormat df = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT);
-        for (Logro l : ls) {
-            LinearLayout fila = new LinearLayout(a);
-            fila.setOrientation(LinearLayout.VERTICAL);
-            fila.setPadding(0, (int) (6 * d), 0, (int) (6 * d));
-            TextView t = new TextView(a);
-            t.setText("🏆  " + bonito(l.api));
-            t.setTextColor(texto);
-            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-            fila.addView(t);
-            TextView s = new TextView(a);
-            s.setText(l.api + (l.hora > 0 ? " · " + df.format(new Date(l.hora * 1000)) : ""));
-            s.setTextColor(tenue);
-            s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            s.setPadding((int) (26 * d), 0, 0, 0);
-            fila.addView(s);
-            dest.addView(fila);
-            View sep = new View(a);
-            sep.setBackgroundColor(Color.argb(40, 255, 255, 255));
-            dest.addView(sep, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1));
+
+        android.widget.Button bajar = new android.widget.Button(a);
+        bajar.setAllCaps(false);
+        bajar.setText(todos.isEmpty() ? "⬇  Descargar la lista completa de Steam" : "⟳  Actualizar la lista de Steam");
+        bajar.setOnClickListener(v -> {
+            bajar.setEnabled(false);
+            bajar.setText("Descargando…");
+            new Thread(() -> {
+                String msg;
+                try { msg = "✔ " + LogrosSteam.actualizar(a) + " logros"; }
+                catch (Exception e) { msg = "✖ No se pudo descargar: " + e.getMessage(); }
+                String m = msg;
+                a.runOnUiThread(() -> {
+                    android.widget.Toast.makeText(a, m, android.widget.Toast.LENGTH_LONG).show();
+                    rellenar(a, dest, texto, tenue, acento);
+                });
+            }, "logros").start();
+        });
+        dest.addView(bajar);
+
+        if (todos.isEmpty()) {
+            for (Logro l : mios) fila(a, dest, "🏆  " + bonito(l.api), l.hora > 0 ? df.format(new Date(l.hora * 1000)) : "", texto, tenue, d);
+            return;
         }
-        TextView nota = new TextView(a);
-        nota.setText("Los logros se guardan en el teléfono (no hay Steam en Android), así que no aparecen en tu cuenta de Steam. "
-                + "Steam no está aquí para dar los nombres oficiales: se muestra el nombre interno que usa el juego.");
-        nota.setTextColor(tenue);
-        nota.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        nota.setPadding(0, (int) (10 * d), 0, 0);
-        dest.addView(nota);
+        // desbloqueados primero, luego el resto en el orden de Steam
+        List<LogrosSteam.Info> orden = new ArrayList<>();
+        for (LogrosSteam.Info i : todos) if (porApi.containsKey(i.api)) orden.add(i);
+        for (LogrosSteam.Info i : todos) if (!porApi.containsKey(i.api)) orden.add(i);
+        for (LogrosSteam.Info i : orden) {
+            Logro l = porApi.get(i.api);
+            String pct = String.format(Locale.getDefault(), "%.1f %% de jugadores", i.pct);
+            String sub = i.desc + "\n" + pct + (l != null && l.hora > 0 ? " · conseguido el " + df.format(new Date(l.hora * 1000)) : "");
+            fila(a, dest, (l != null ? "🏆  " : "🔒  ") + i.titulo, sub, l != null ? texto : tenue, tenue, d);
+        }
+    }
+
+    private static void fila(Activity a, LinearLayout dest, String titulo, String sub, int c1, int c2, float d) {
+        LinearLayout f = new LinearLayout(a);
+        f.setOrientation(LinearLayout.VERTICAL);
+        f.setPadding(0, (int) (7 * d), 0, (int) (7 * d));
+        TextView t = new TextView(a);
+        t.setText(titulo);
+        t.setTextColor(c1);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        f.addView(t);
+        if (!sub.isEmpty()) {
+            TextView s = new TextView(a);
+            s.setText(sub);
+            s.setTextColor(c2);
+            s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            s.setPadding((int) (28 * d), 0, 0, 0);
+            f.addView(s);
+        }
+        dest.addView(f);
+        View sep = new View(a);
+        sep.setBackgroundColor(Color.argb(40, 255, 255, 255));
+        dest.addView(sep, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1));
     }
 
     /** Vibración con la intensidad elegida (0 = nada). */

@@ -62,7 +62,10 @@ Historial completo: [CHANGELOG.md](CHANGELOG.md).
 - **Gestos**: pellizcar = zoom, arrastrar con dos dedos = mover la cámara, tocar con dos dedos = clic derecho.
 - **Botones en pantalla** opcionales: clic derecho en el siguiente toque, vista táctica y terminar turno.
 - **Logros**: no hay Steam en Android, así que se guardan en el teléfono (con aviso y vibración al
-  desbloquear uno). No aparecen en tu cuenta de Steam.
+  desbloquear uno). No aparecen en tu cuenta de Steam. La lista completa (título, descripción y % de
+  jugadores) se descarga en el teléfono desde las páginas públicas de Steam con un botón.
+- **Mando**: el menú rápido se maneja con cruceta/stick, A y B; Atrás o Home del mando lo abren (consolas
+  como el Odin 2 Portal).
 - **Sin franjas negras**: el juego original encaja la imagen en 16:9 y pone franjas en pantallas de otra forma;
   Mewgatitos activa el modo del motor en el que la imagen toma la forma real de la pantalla.
 - **Ahorro de batería**: baja a 30 o 20 FPS mientras no tocas la pantalla.

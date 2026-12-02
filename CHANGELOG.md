@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.1 (Mewgatitos)
+- Botón Atrás en consolas Android con mando integrado (Odin 2 Portal): abre el menú rápido aunque llegue
+  desde el mando; también el botón Home/Mode del mando.
+- Menú rápido manejable con el mando: cruceta o stick para moverse, A para pulsar, B para cerrar, con
+  marco visible en el elemento seleccionado.
+- Logros: lista completa descargada en el teléfono desde las páginas públicas de Steam (título,
+  descripción, % de jugadores), con los desbloqueados marcados. No se guarda texto del juego en el repo.
+- Las barras de Android se vuelven a ocultar al volver al juego o al lanzador.
+
+
 ## 0.6.0 (Mewgatitos)
 - El menú rápido pausa el juego de verdad (lógica, sonido y reloj del juego congelados) y se adapta al ancho
   de la pantalla sin desplazarse; botones Lanzador y Salir; sin textos explicativos.

@@ -14,6 +14,7 @@ import android.util.DisplayMetrics;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
@@ -270,6 +271,11 @@ public class MewActivity extends SDLActivity {
     private final Runnable ocultarBanner = () -> { if (banner != null) banner.setVisibility(View.GONE); };
     private LinearLayout listaLogros;
 
+    @Override public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus) Launcher.inmersivo(this);
+    }
+
     private int dp(float v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
 
     private int fpsElegidos() {
@@ -331,18 +337,50 @@ public class MewActivity extends SDLActivity {
     // ---------------------------------------------------------------- Back button: quick menu
     private boolean menuRapido() { return Opciones.get(this, Opciones.BOTON_ATRAS) == 0; }
 
+    /** Back (any device - on handhelds like the Odin 2 it comes from the built-in controller) or the
+     * controller's Home/Mode button toggle the quick menu. While the menu is open, the controller moves
+     * through it: D-pad/stick = move, A = press, B = close. */
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
-        // a controller's Back/Select button belongs to the game (it has its own bindings)
-        // (SOURCE_GAMEPAD shares its low "button" bit with SOURCE_KEYBOARD - the phone's Back key - so
-        // compare the whole class, not any bit)
-        int src = event.getSource();
-        boolean mando = (src & android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD
-                || (src & android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK;
-        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && !mando && (menu != null && menu.getVisibility() == View.VISIBLE || menuRapido())) {
+        int k = event.getKeyCode();
+        boolean menuAbierto = menu != null && menu.getVisibility() == View.VISIBLE;
+        boolean abre = (k == KeyEvent.KEYCODE_BACK && menuRapido()) || k == KeyEvent.KEYCODE_BUTTON_MODE;
+        if (abre || (menuAbierto && (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B))) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) alternarMenu();
             return true;
         }
+        if (menuAbierto) {
+            int mapa = k;
+            if (k == KeyEvent.KEYCODE_BUTTON_A || k == KeyEvent.KEYCODE_BUTTON_START) mapa = KeyEvent.KEYCODE_DPAD_CENTER;
+            if (mapa != k) event = new KeyEvent(event.getDownTime(), event.getEventTime(), event.getAction(), mapa,
+                    event.getRepeatCount(), event.getMetaState(), event.getDeviceId(), event.getScanCode(), event.getFlags(), InputDevice.SOURCE_DPAD);
+            // straight to the menu's views, not to the game
+            return getWindow().superDispatchKeyEvent(event) || true;
+        }
         return super.dispatchKeyEvent(event);
+    }
+
+    /** Stick or hat while the menu is open: move the focus like the D-pad (with a short repeat delay). */
+    private long ultimoMovimiento;
+    @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent ev) {
+        if (menu == null || menu.getVisibility() != View.VISIBLE) return super.dispatchGenericMotionEvent(ev);
+        float x = ev.getAxisValue(android.view.MotionEvent.AXIS_HAT_X), y = ev.getAxisValue(android.view.MotionEvent.AXIS_HAT_Y);
+        if (Math.abs(x) < 0.5f && Math.abs(y) < 0.5f) { x = ev.getAxisValue(android.view.MotionEvent.AXIS_X); y = ev.getAxisValue(android.view.MotionEvent.AXIS_Y); }
+        int dir = 0;
+        if (Math.abs(x) > 0.6f || Math.abs(y) > 0.6f)
+            dir = Math.abs(x) > Math.abs(y) ? (x > 0 ? View.FOCUS_RIGHT : View.FOCUS_LEFT) : (y > 0 ? View.FOCUS_DOWN : View.FOCUS_UP);
+        long now = android.os.SystemClock.uptimeMillis();
+        if (dir != 0 && now - ultimoMovimiento > 220) {
+            ultimoMovimiento = now;
+            View f = menu.findFocus();
+            View n = f != null ? f.focusSearch(dir) : null;
+            if (n != null && esDelMenu(n)) n.requestFocus();
+            else if (f == null && menuPanel != null) menuPanel.requestFocus(View.FOCUS_DOWN);
+        }
+        return true;
+    }
+    private boolean esDelMenu(View v) {
+        for (android.view.ViewParent p = v.getParent(); p != null; p = p.getParent()) if (p == menu) return true;
+        return false;
     }
 
     @Override public void onBackPressed() {
@@ -369,6 +407,7 @@ public class MewActivity extends SDLActivity {
         pausar(ver);
         if (ver) {
             menu.bringToFront();
+            if (primerBoton != null) primerBoton.requestFocus();
             menu.setAlpha(0f);
             menu.animate().alpha(1f).setDuration(160).start();
             if (menuPanel != null) {
@@ -416,6 +455,7 @@ public class MewActivity extends SDLActivity {
         ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         Spinner sp = new Spinner(this, Spinner.MODE_DROPDOWN);
         sp.setAdapter(ad);
+        resaltarFoco(sp);
         sp.setPopupBackgroundDrawable(fondo(TARJETA, 10));
         sp.setBackground(fondo(Color.rgb(52, 42, 66), 10));
         sp.setSelection(sel);
@@ -446,8 +486,11 @@ public class MewActivity extends SDLActivity {
         padre.addView(f, lp);
         return f;
     }
+    private Button primerBoton;
     private Button accion(LinearLayout f, String t, boolean principal, View.OnClickListener l) {
         Button b = boton(t, principal);
+        if (primerBoton == null) primerBoton = b;
+        resaltarFoco(b);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         b.setPadding(dp(6), dp(10), dp(6), dp(10));
         b.setOnClickListener(l);
@@ -468,8 +511,19 @@ public class MewActivity extends SDLActivity {
         return c;
     }
 
+    /** A visible frame on the view that has the controller focus. */
+    private void resaltarFoco(View v) {
+        v.setFocusable(true);
+        v.setOnFocusChangeListener((x, f) -> {
+            x.setScaleX(f ? 1.06f : 1f); x.setScaleY(f ? 1.06f : 1f);
+            if (x.getBackground() instanceof GradientDrawable)
+                ((GradientDrawable) x.getBackground().mutate()).setStroke(f ? dp(3) : 0, Color.WHITE);
+        });
+    }
+
     private void construirMenu() {
         if (mLayout == null) return;
+        primerBoton = null;
         menu = new FrameLayout(this);
         menu.setBackgroundColor(Color.argb(170, 0, 0, 0));
         menu.setClickable(true);                                // the game gets no touches while it is open
@@ -526,6 +580,8 @@ public class MewActivity extends SDLActivity {
         sb.setProgress(Opciones.get(this, Opciones.FILTRO_FUERZA));
         sb.setProgressTintList(ColorStateList.valueOf(ACENTO));
         sb.setThumbTintList(ColorStateList.valueOf(ACENTO));
+        sb.setKeyProgressIncrement(10);
+        resaltarFoco(sb);
         sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int v, boolean user) {
                 if (user) { Opciones.prefs(MewActivity.this).edit().putInt(Opciones.FILTRO_FUERZA, v).apply(); aplicarEnVivo(); }
@@ -544,6 +600,7 @@ public class MewActivity extends SDLActivity {
         }));
         CheckBox cb = new CheckBox(this);
         cb.setText("Contador FPS");
+        resaltarFoco(cb);
         cb.setTextColor(TEXTO);
         cb.setButtonTintList(ColorStateList.valueOf(ACENTO));
         cb.setChecked(Opciones.flag(this, Opciones.CONTADOR_FPS));
