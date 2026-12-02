@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.3 (Mewgatitos)
+- Arreglado: al pulsar Jugar la app se cerraba (la pantalla completa se aplicaba antes de que SDL preparase
+  su ventana; ahora justo después).
+- Selección con mando: solo el halo, sin zoom (las filas anchas se salían de su sitio y la animación iba a
+  tirones).
+- Si la app se cierra por un error, se guarda en `files/user/fallo.txt` y el lanzador lo muestra (con botón
+  Copiar) la próxima vez.
+
 ## 0.6.2 (Mewgatitos)
 - Botón Atrás en consolas Android con mando integrado (Odin 2 Portal): abre el menú rápido aunque llegue
   desde el mando; también el botón Home/Mode del mando.

@@ -68,9 +68,8 @@ public class MewActivity extends SDLActivity {
     private TextView banner;
 
     @Override protected void onCreate(Bundle b) {
-        // full screen before SDL lays out its surface: otherwise the view starts inset by the status and
-        // navigation bars (black bands top and bottom) until the game toggles its window mode
-        Launcher.inmersivo(this);
+        // full screen right after SDL set up the window (before it would crash: SDL still requests window
+        // features in onCreate) and before its surface is laid out; the theme is full screen as well
         super.onCreate(b);
         Launcher.inmersivo(this);
         if (mSurface == null) return;

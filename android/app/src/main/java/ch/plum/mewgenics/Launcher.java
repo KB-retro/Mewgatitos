@@ -116,6 +116,7 @@ public class Launcher extends Activity {
         }
         importDir(this).mkdirs();
         userDir(this).mkdirs();
+        registrarFallos(this);
         Opciones.asegurar(this);                               // primera vez: valores recomendados
 
         // ---------------------------------------------------- fondo: ilustración que respira (zoom y paneo lentos)
@@ -263,6 +264,7 @@ public class Launcher extends Activity {
 
         setContentView(root);
         refresh();
+        mostrarFalloAnterior();
     }
 
     // -------------------------------------------------------------------- opciones
@@ -463,6 +465,51 @@ public class Launcher extends Activity {
         // la pestaña entra con un pequeño fundido
         opciones.setAlpha(0f);
         opciones.animate().alpha(1f).setDuration(180).start();
+    }
+
+    /** Un cierre inesperado de la parte Java (lanzador o juego) se guarda en files/user/fallo.txt y se
+     * muestra la próxima vez que se abre el lanzador. */
+    static void registrarFallos(Activity a) {
+        Thread.UncaughtExceptionHandler previo = Thread.getDefaultUncaughtExceptionHandler();
+        if (previo != null && previo.getClass().getName().startsWith(Launcher.class.getName())) return;
+        File f = new File(userDir(a), "fallo.txt");
+        String ver;
+        try { ver = a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionName; } catch (Exception e) { ver = "?"; }
+        String version = ver;
+        Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
+            @Override public void uncaughtException(Thread t, Throwable e) {
+                try (java.io.PrintWriter w = new java.io.PrintWriter(new java.io.FileWriter(f))) {
+                    w.println("Mewgatitos " + version + " · Android " + Build.VERSION.RELEASE + " · " + Build.MODEL);
+                    w.println("Hilo: " + t.getName());
+                    e.printStackTrace(w);
+                } catch (Exception ignored) { }
+                if (previo != null) previo.uncaughtException(t, e);
+            }
+        });
+    }
+
+    private void mostrarFalloAnterior() {
+        File f = new File(userDir(this), "fallo.txt");
+        if (!f.isFile()) return;
+        String txt;
+        try { txt = new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (Exception e) { return; }
+        if (txt.length() > 3000) txt = txt.substring(0, 3000) + "…";
+        TextView t = text(txt, 11, TEXTO, false);
+        t.setTextIsSelectable(true);
+        t.setPadding(dp(16), dp(8), dp(16), dp(8));
+        ScrollView sv = new ScrollView(this);
+        sv.addView(t);
+        new AlertDialog.Builder(this)
+                .setTitle("La última vez la app se cerró por un error")
+                .setView(sv)
+                .setPositiveButton("Copiar", (d, w) -> {
+                    android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("fallo", t.getText()));
+                    f.delete();
+                })
+                .setNegativeButton("Cerrar", (d, w) -> f.delete())
+                .show();
     }
 
     /** Cierra la app entera (lanzador y juego, que comparten proceso). */

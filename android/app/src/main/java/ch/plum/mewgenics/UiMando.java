@@ -27,7 +27,7 @@ final class UiMando {
 
     /**
      * Selection frame: a soft outer glow plus a bright rounded border drawn over the view (foreground, so the
-     * view's own look stays), and a gentle zoom. Same look everywhere the controller can go.
+     * view's own look stays). Same look everywhere the controller can go.
      */
     static void foco(View v, float radio) {
         Context c = v.getContext();
@@ -46,9 +46,7 @@ final class UiMando {
         View.OnFocusChangeListener previo = v.getOnFocusChangeListener();
         v.setOnFocusChangeListener((x, f) -> {
             if (previo != null) previo.onFocusChange(x, f);
-            x.setForeground(f ? marco : null);
-            x.animate().scaleX(f ? 1.05f : 1f).scaleY(f ? 1.05f : 1f).translationZ(f ? dp(c, 6) : 0)
-                    .setDuration(140).setInterpolator(new DecelerateInterpolator()).start();
+            x.setForeground(f ? marco : null);         // only the halo: no zoom (wide rows would spill out)
         });
     }
 
