@@ -10,6 +10,7 @@
     <application
         android:label="Mewgenics!"
         android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:extractNativeLibs="true"
         android:largeHeap="true"
         android:allowNativeHeapPointerTagging="false"

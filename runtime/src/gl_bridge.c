@@ -13,6 +13,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <time.h>
 
 typedef struct { const char *name; w64_fn fn; } gl_thunk_t;
 extern const gl_thunk_t gl_thunks[];
@@ -198,6 +199,45 @@ static void capture(SDL_Window *w, const char *path)
 }
 
 void w64_input_tick(SDL_Window *w, uint64_t frame, double secs);   /* host input script */
+
+/* ---- quick-menu pause (Android: MewActivity.nativeSetPaused) ----
+ * The game thread stops at the end of the frame, its audio streams are paused and the time it
+ * sees (QueryPerformanceCounter, GetTickCount, SDL ticks) excludes the paused span, so it neither
+ * runs nor catches up afterwards. Filter changes made meanwhile redraw the frozen frame. */
+volatile int w64_pause_req;
+static volatile uint64_t g_paused_acc, g_pause_since;
+uint64_t w64_paused_ns(void)
+{
+    uint64_t since = g_pause_since;
+    return g_paused_acc + (since ? w64_now_ns() - since : 0);
+}
+void w64_set_paused(int on) { w64_pause_req = on; }
+static void pause_loop(SDL_Window *w)
+{
+    /* host test: W64_PAUSE_TEST="<at s>:<for s>" */
+    static double pt_at = -2, pt_for;
+    static uint64_t pt_t0;
+    if (pt_at == -2) { const char *e = getenv("W64_PAUSE_TEST"); pt_at = -1; if (e && sscanf(e, "%lf:%lf", &pt_at, &pt_for) != 2) pt_at = -1; pt_t0 = w64_now_ns(); }
+    if (pt_at >= 0 && (double)(w64_now_ns() - pt_t0) / 1e9 >= pt_at) { pt_at = -1; w64_pause_req = 1; }
+    uint64_t test_end = pt_for > 0 && w64_pause_req ? w64_now_ns() + (uint64_t)(pt_for * 1e9) : 0;
+    if (!w64_pause_req) return;
+    void w64_audio_pause(int on);
+    int w64_postfx_redraw(SDL_Window *);
+    g_pause_since = w64_now_ns();
+    w64_audio_pause(1);
+    w64_log("[pause] game paused (quick menu)");
+    while (w64_pause_req) {
+        if (test_end && w64_now_ns() >= test_end) { w64_pause_req = 0; pt_for = 0; break; }
+        if (w64_postfx_redraw(w)) SDL_GL_SwapWindow(w);
+        struct timespec ts = { 0, 25000000 };
+        nanosleep(&ts, NULL);
+    }
+    uint64_t now = w64_now_ns();
+    g_paused_acc += now - g_pause_since;
+    g_pause_since = 0;
+    w64_audio_pause(0);
+    w64_log("[pause] resumed");
+}
 static void SDL_GL_SwapWindow_(CPU *c)
 {
     SDL_Window *w = AP(0);
@@ -253,8 +293,10 @@ static void SDL_GL_SwapWindow_(CPU *c)
     { void w64_slotstat_report(uint64_t); static uint64_t f0; if (g_frames - f0 >= 300) { w64_slotstat_report(g_frames - f0); f0 = g_frames; } }
     { void w64_apply_render_size(SDL_Window *); if ((g_frames % 60) == 1) w64_apply_render_size(w); }
     w64_input_tick(w, g_frames, (double)(now - g_t0) / 1e9);
+    { void w64_skip_intro_tick(SDL_Window *); w64_skip_intro_tick(w); }
     bool ok = SDL_GL_SwapWindow(w);
     w64_postfx_after_swap();            /* frame-rate limit */
+    pause_loop(w);
     RET(ok);
 }
 
@@ -300,4 +342,46 @@ void w64_gl_on_context(void)
     if (once++) return;
     PFN_glGetString p = (PFN_glGetString)gl_host_proc("glGetString");
     if (p) w64_log("[gl] context: %s | %s | %s | GLSL %s", p(0x1F00), p(0x1F01), p(0x1F02), p(0x8B8C));
+}
+
+/* ---- skip the opening cutscene (W64_SKIP_INTRO=1, launcher option) ----
+ * The first cutscene the game reads after start is the intro; it is skipped by holding the
+ * "skip" input (left mouse button) for a moment, as a player would - pressed where nothing else is. */
+static volatile int g_skip_state;       /* 0 idle, 1 intro seen: press, 2 holding, 3 done */
+static uint64_t g_skip_t;
+void w64_gpak_read_hook(const char *name)
+{
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("W64_SKIP_INTRO"); on = e && atoi(e) != 0; }
+    if (!on || g_skip_state) return;
+    /* the cutscene's music is read when it starts playing (the swf is loaded much earlier) */
+    if (!strncmp(name, "audio/cutscenes/", 16)) {
+        g_skip_state = 1;
+        w64_log("[intro] %s: skipping", name);
+    }
+}
+void w64_skip_intro_tick(SDL_Window *w)
+{
+    if (g_skip_state != 1 && g_skip_state != 2) return;
+    uint64_t now = w64_now_ns();
+    int ww = 0, wh = 0;
+    SDL_GetWindowSize(w, &ww, &wh);
+    SDL_Event e;
+    memset(&e, 0, sizeof e);
+    e.button.windowID = SDL_GetWindowID(w);
+    e.button.which = 1;
+    e.button.button = SDL_BUTTON_LEFT;
+    e.button.x = ww * 0.5f; e.button.y = wh * 0.5f;
+    if (g_skip_state == 1) {
+        if (!g_skip_t) { g_skip_t = now; return; }
+        if (now - g_skip_t < 300000000ull) return;          /* let the cutscene start */
+        e.type = SDL_EVENT_MOUSE_BUTTON_DOWN; e.button.down = true; e.button.timestamp = SDL_GetTicksNS();
+        SDL_PushEvent(&e);
+        g_skip_state = 2; g_skip_t = now;
+    } else if (now - g_skip_t > 4000000000ull) {
+        e.type = SDL_EVENT_MOUSE_BUTTON_UP; e.button.down = false; e.button.timestamp = SDL_GetTicksNS();
+        SDL_PushEvent(&e);
+        g_skip_state = 3;
+        w64_log("[intro] skip released");
+    }
 }

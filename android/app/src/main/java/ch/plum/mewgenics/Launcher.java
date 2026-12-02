@@ -13,6 +13,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -167,7 +168,7 @@ public class Launcher extends Activity {
         play.setLetterSpacing(0.08f);
         play.setOnClickListener(v -> startGame());
         play.setElevation(dp(8));
-        fila.addView(play, new LinearLayout.LayoutParams(dp(230), dp(70)));
+        fila.addView(play, new LinearLayout.LayoutParams(dp(210), dp(70)));
         // el botón Jugar late suavemente
         animJugar = ObjectAnimator.ofPropertyValuesHolder(play,
                 PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.05f), PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.05f));
@@ -183,8 +184,10 @@ public class Launcher extends Activity {
         Button logros = icono("🏆", "Logros");
         importBtn = icono("📂", "Importar");
         Button ayuda = icono("❔", "Ayuda");
-        for (Button x : new Button[] { opcionesBtn, partidas, logros, importBtn, ayuda }) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(76), dp(70));
+        Button salirBtn = icono("✕", "Salir");
+        salirBtn.setOnClickListener(v -> salir(this));
+        for (Button x : new Button[] { opcionesBtn, partidas, logros, importBtn, ayuda, salirBtn }) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(70), dp(70));
             lp.leftMargin = dp(8);
             fila.addView(x, lp);
         }
@@ -205,43 +208,40 @@ public class Launcher extends Activity {
                 .show());
         root.addView(abajo, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
 
-        // ---------------------------------------------------- panel de opciones con pestañas (entra deslizando)
+        // ---------------------------------------------------- opciones a pantalla completa: secciones a la izquierda
         LinearLayout panelCol = new LinearLayout(this);
-        panelCol.setOrientation(LinearLayout.VERTICAL);
-        panelCol.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[] { Color.argb(235, 24, 18, 22), Color.argb(250, 18, 13, 17) }));
+        panelCol.setOrientation(LinearLayout.HORIZONTAL);
+        panelCol.setBackgroundColor(Color.argb(246, 18, 13, 16));
         panelCol.setClickable(true);
-        LinearLayout cabFila = new LinearLayout(this);
-        cabFila.setGravity(Gravity.CENTER_VERTICAL);
-        cabFila.setPadding(dp(18), dp(14), dp(12), dp(6));
+        LinearLayout lado = new LinearLayout(this);
+        lado.setOrientation(LinearLayout.VERTICAL);
+        lado.setPadding(dp(16), dp(16), dp(10), dp(12));
+        lado.setBackgroundColor(Color.argb(255, 28, 20, 22));
         TextView cab = text("Opciones", 24, ACENTO, true);
-        cabFila.addView(cab, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        Button cerrar = boton("✕", false);
-        cerrar.setOnClickListener(v -> { if (cerrarPanel != null) cerrarPanel.run(); });
-        cabFila.addView(cerrar, new LinearLayout.LayoutParams(dp(48), dp(44)));
-        panelCol.addView(cabFila);
+        cab.setPadding(dp(4), 0, 0, dp(10));
+        lado.addView(cab);
         pestanas = new LinearLayout(this);
-        pestanas.setOrientation(LinearLayout.HORIZONTAL);
-        pestanas.setPadding(dp(12), dp(2), dp(12), dp(8));
-        HorizontalScrollView hs = new HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
-        hs.addView(pestanas);
-        panelCol.addView(hs);
+        pestanas.setOrientation(LinearLayout.VERTICAL);
+        lado.addView(pestanas, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        Button cerrar = boton("✕  Cerrar", false);
+        cerrar.setOnClickListener(v -> { if (cerrarPanel != null) cerrarPanel.run(); });
+        lado.addView(cerrar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+        panelCol.addView(lado, new LinearLayout.LayoutParams(dp(210), ViewGroup.LayoutParams.MATCH_PARENT));
         opciones = new LinearLayout(this);
         opciones.setOrientation(LinearLayout.VERTICAL);
-        opciones.setPadding(dp(16), dp(4), dp(16), dp(24));
+        opciones.setPadding(dp(18), dp(16), dp(22), dp(24));
         ScrollView sc = new ScrollView(this);
         sc.addView(opciones);
-        panelCol.addView(sc, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        panelCol.addView(sc, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         construirOpciones();
 
-        int ancho = Math.min(dp(560), (int) (getResources().getDisplayMetrics().widthPixels * 0.66f));
+        int ancho = getResources().getDisplayMetrics().widthPixels;
         View fuera = new View(this);                            // tocar fuera del panel lo cierra
         fuera.setBackgroundColor(Color.argb(110, 0, 0, 0));
         fuera.setVisibility(View.GONE);
         root.addView(fuera, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         panelCol.setVisibility(View.GONE);
-        root.addView(panelCol, new FrameLayout.LayoutParams(ancho, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END));
+        root.addView(panelCol, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         cerrarPanel = () -> {
             fuera.animate().alpha(0f).setDuration(180).withEndAction(() -> fuera.setVisibility(View.GONE)).start();
             panelCol.animate().translationX(ancho).setDuration(220).withEndAction(() -> panelCol.setVisibility(View.GONE)).start();
@@ -362,17 +362,19 @@ public class Launcher extends Activity {
         pestanas.removeAllViews();
         for (int i = 0; i < PESTANAS.length; i++) {
             final int k = i;
-            TextView t = text(PESTANAS[i], 14, i == pestana ? Color.rgb(30, 20, 10) : TEXTO, true);
-            t.setPadding(dp(14), dp(8), dp(14), dp(8));
-            t.setBackground(fondo(i == pestana ? ACENTO : Color.argb(120, 70, 56, 60), 18));
+            TextView t = text(PESTANAS[i], 15, i == pestana ? Color.rgb(30, 20, 10) : TEXTO, true);
+            t.setPadding(dp(14), dp(10), dp(10), dp(10));
+            t.setBackground(fondo(i == pestana ? ACENTO : Color.argb(90, 70, 56, 60), 12));
             t.setOnClickListener(v -> { pestana = k; construirOpciones(); });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.rightMargin = dp(8);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = dp(6);
             pestanas.addView(t, lp);
         }
         opciones.removeAllViews();
         switch (pestana) {
             case 0: {
+                LinearLayout inicio = seccion("Inicio");
+                casilla(inicio, "Saltar el vídeo de introducción", Opciones.SALTAR_INTRO);
                 LinearLayout juego = seccion("Idioma");
                 selector(juego, "Idioma del juego", Opciones.IDIOMA_NOMBRES, Opciones.IDIOMA);
                 nota(juego, "«Automático» usa el idioma del teléfono. «Elegir dentro del juego» respeta el que pongas en sus ajustes.");
@@ -410,7 +412,6 @@ public class Launcher extends Activity {
                 LinearLayout filt = seccion("Filtros de imagen");
                 selector(filt, "Filtro", Opciones.FILTRO_NOMBRES, Opciones.FILTRO);
                 deslizador(filt, "Intensidad", Opciones.FILTRO_FUERZA);
-                nota(filt, "También se cambian en el menú rápido durante la partida.");
                 LinearLayout graf = seccion("Calidad");
                 selector(graf, "Calidad de texturas", Opciones.TEXTURAS_NOMBRES, Opciones.TEXTURAS);
                 selector(graf, "Calidad de formas vectoriales", Opciones.VECTORES_NOMBRES, Opciones.VECTORES);
@@ -454,6 +455,8 @@ public class Launcher extends Activity {
                 LinearLayout ah = seccion("Batería");
                 selector(ah, "Ahorro de batería", Opciones.AHORRO_NOMBRES, Opciones.AHORRO);
                 nota(ah, "Baja los FPS mientras no tocas la pantalla (pensando un turno, leyendo) y vuelve al instante al tocar.");
+                LinearLayout mem = seccion("Memoria");
+                selector(mem, "Uso de memoria", Opciones.MEMORIA_NOMBRES, Opciones.MEMORIA);
                 LinearLayout rend = seccion("Procesador");
                 casilla(rend, "Usar solo los núcleos de alto rendimiento", Opciones.NUCLEOS);
                 casilla(rend, "Modo de rendimiento sostenido (menos picos, menos calor)", Opciones.SOSTENIDO);
@@ -476,6 +479,30 @@ public class Launcher extends Activity {
         // la pestaña entra con un pequeño fundido
         opciones.setAlpha(0f);
         opciones.animate().alpha(1f).setDuration(180).start();
+    }
+
+    /** Cierra la app entera (lanzador y juego, que comparten proceso). */
+    static void salir(Activity a) {
+        a.finishAffinity();
+        android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
+    /** Pantalla completa: sin barra de estado ni de navegación (reaparecen deslizando). */
+    @Override public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (!focus) return;
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            android.view.WindowInsetsController c = getWindow().getInsetsController();
+            if (c != null) {
+                c.hide(android.view.WindowInsets.Type.statusBars() | android.view.WindowInsets.Type.navigationBars());
+                c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+        }
     }
 
     private Button icono(String emoji, String etiqueta) {

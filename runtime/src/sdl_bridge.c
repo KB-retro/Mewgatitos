@@ -77,6 +77,14 @@ static void SDLCALL audio_cb(void *ud, SDL_AudioStream *s, int add, int total)
     if (++n == 1 || n % 2000 == 0) w64_log("[audio] callback #%llu (add %d total %d)", (unsigned long long)n, add, total);
     w64_call(w64_cpu(), g->fn, 4, g->ud, (uint64_t)(uintptr_t)s, (uint64_t)(uint32_t)add, (uint64_t)(uint32_t)total);
 }
+static SDL_AudioStream *g_astreams[8];
+/* quick-menu pause: silence the game's streams */
+void w64_audio_pause(int on)
+{
+    for (int i = 0; i < 8; i++) if (g_astreams[i]) {
+        if (on) SDL_PauseAudioStreamDevice(g_astreams[i]); else SDL_ResumeAudioStreamDevice(g_astreams[i]);
+    }
+}
 static void SDL_OpenAudioDeviceStream_(CPU *c)
 {
     SDL_AudioDeviceID dev = (SDL_AudioDeviceID)A(0);
@@ -92,6 +100,7 @@ static void SDL_OpenAudioDeviceStream_(CPU *c)
         s = SDL_OpenAudioDeviceStream(dev, spec, NULL, NULL);
     }
     if (!s) w64_log("[sdl] OpenAudioDeviceStream failed: %s", SDL_GetError());
+    else { for (int i = 0; i < 8; i++) if (!g_astreams[i]) { g_astreams[i] = s; break; } }
     RET((uintptr_t)s);
 }
 
@@ -669,6 +678,9 @@ static void SDL_PollEvent_(CPU *c)
  * nanoseconds since boot overflow `counter * 1000000 / freq` style code. */
 uint64_t w64_qpc(void);
 static void SDL_GetPerformanceCounter_(CPU *c) { RET(w64_qpc()); }
+uint64_t w64_paused_ns(void);
+static void SDL_GetTicks_(CPU *c) { RET((SDL_GetTicksNS() - w64_paused_ns()) / 1000000ull); }
+static void SDL_GetTicksNS_(CPU *c) { RET(SDL_GetTicksNS() - w64_paused_ns()); }
 static void SDL_GetPerformanceFrequency_(CPU *c) { RET(10000000ull); }
 
 /* ------------------------------------------------------------------ CPU / platform */
@@ -913,6 +925,8 @@ static const w64_export_t sdl_exports[] = {
     { "w64sdl.dll", "SDL_GetCurrentDisplayMode", SDL_GetCurrentDisplayMode_ },
     { "w64sdl.dll", "SDL_GetDesktopDisplayMode", SDL_GetDesktopDisplayMode_ },
     { "w64sdl.dll", "SDL_GetPerformanceCounter", SDL_GetPerformanceCounter_ },
+    { "w64sdl.dll", "SDL_GetTicks", SDL_GetTicks_ },
+    { "w64sdl.dll", "SDL_GetTicksNS", SDL_GetTicksNS_ },
     { "w64sdl.dll", "SDL_GetPerformanceFrequency", SDL_GetPerformanceFrequency_ },
     { "w64sdl.dll", "SDL_HasMMX", ret_true },
     { "w64sdl.dll", "SDL_HasSSE", ret_true },

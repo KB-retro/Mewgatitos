@@ -840,16 +840,17 @@ static uint64_t filetime_now(void)
     return EPOCH_DIFF_100NS + (uint64_t)ts.tv_sec * 10000000ull + (uint64_t)ts.tv_nsec / 100;
 }
 /* 10 MHz ticks since process start, offset by one hour like a freshly booted PC */
+uint64_t w64_paused_ns(void);   /* time spent in the quick-menu pause (gl_bridge.c): the game's clock stands still */
 uint64_t w64_qpc(void)
 {
     static uint64_t t0;
     uint64_t n = w64_now_ns();
     if (!t0) t0 = n;
-    return (n - t0) / 100 + 36000000000ull;
+    return (n - t0 - w64_paused_ns()) / 100 + 36000000000ull;
 }
 static void QueryPerformanceCounter_(CPU *c) { wr64(A(0), w64_qpc()); RET(1); }
 static void QueryPerformanceFrequency_(CPU *c) { wr64(A(0), 10000000ull); RET(1); }
-static void GetTickCount_(CPU *c) { RET((uint32_t)(w64_now_ns() / 1000000ull)); }
+static void GetTickCount_(CPU *c) { RET((uint32_t)((w64_now_ns() - w64_paused_ns()) / 1000000ull)); }
 static void GetSystemTimeAsFileTime_(CPU *c) { wr64(A(0), filetime_now()); RETV(); }
 
 static void ft_to_st(uint64_t ft, uint64_t st)

@@ -41,9 +41,10 @@ Este proyecto parte del port original y añade:
   las partidas (ZIP).
 - **Gestos**: pellizcar = zoom, arrastrar con dos dedos = cámara; **botones en pantalla** opcionales (clic
   derecho, vista táctica, terminar turno); **ahorro de batería** (baja los FPS si no tocas la pantalla).
-- **12 filtros**: nitidez, FXAA, CRT, colores vivos, nocturno, nitidez + vivos, película antigua, cómic,
-  pesadilla tóxica, resplandor mágico, cuento pastel y tinta en blanco y negro.
-- **Menú rápido con el botón Atrás** durante el juego: filtro e intensidad, límite de FPS, contador de FPS,
+- **Filtros**: nitidez, FXAA, líneas de escaneo, colores vivos, nocturno, nitidez + vivos, LCD y TV retro
+  (pantalla curvada).
+- **Saltar la introducción** al arrancar y **uso de memoria** ajustable (normal, baja, mínima).
+- **Menú rápido con el botón Atrás** durante el juego (pausa el juego de verdad): filtro e intensidad, límite de FPS, contador de FPS,
   vibración, logros y acceso al menú de pausa del juego; los cambios se aplican al momento.
 - **Logros**: no hay Steam en Android, así que el runtime guarda en el teléfono los logros que desbloquea el
   juego (y las estadísticas de las que dependen). Se ven en el lanzador (🏆) y en el menú rápido, y aparece
@@ -187,8 +188,9 @@ Variables nuevas de Mewgatitos (las pone el lanzador; también sirven en el host
 `W64_POSTFX=<modo>[:<intensidad>]`, `W64_FPS_LIMIT`, `W64_SETTINGS="clave=valor;…"`, `W64_TOUCH_SLOP_PX`,
 `W64_TOUCH_SNAP_PX`, `W64_TOUCH_SNAP_MS`, `W64_TOUCH_LONGPRESS_MS`, `W64_BIGCORES=1`, `W64_NOLETTERBOX=1`,
 `W64_STEAM_LANG`, `W64_STICK_SENS`, `W64_CAM_SENS`, `W64_STICK_DEADZONE`, `W64_TOUCH_ZOOM`, `W64_TOUCH_PAN`,
-`W64_FPS_IDLE`, `W64_IDLE_SECS`; depuración: `W64_VPLOG=1` (rectángulos de
-viewport/blit y de dónde se crean los lienzos 16:9), `W64_POSTFX_AT=<fotograma>:<modo>:<fuerza>`, `W64_POSTFX_CYCLE=<inicio s>:<cada s>` (recorre todos los filtros);
+`W64_FPS_IDLE`, `W64_IDLE_SECS`, `W64_SKIP_INTRO`, `W64_TEX16`; depuración: `W64_VPLOG=1` (rectángulos de
+viewport/blit y de dónde se crean los lienzos 16:9), `W64_POSTFX_AT=<fotograma>:<modo>:<fuerza>`, `W64_POSTFX_CYCLE=<inicio s>:<cada s>` (recorre todos los filtros), `W64_PAUSE_TEST=<s>:<s>`,
+`W64_GPAKLOG=1` (qué entrada de resources.gpak lee el juego en cada fotograma);
 entrada de prueba: `wheel x y n`, `pinch x y separación`, `rstick x y`, `mdown/mup`, `rdown/rup`, `kdown/kup Tecla`.
 
 ## Licencia

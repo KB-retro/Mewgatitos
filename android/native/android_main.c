@@ -152,3 +152,11 @@ Java_ch_plum_mewgenics_MewActivity_nativeArmRightClick(JNIEnv *env, jclass cls)
     (void)env; (void)cls;
     w64_touch_arm_right();
 }
+
+void w64_set_paused(int on);
+__attribute__((visibility("default"))) JNIEXPORT void JNICALL
+Java_ch_plum_mewgenics_MewActivity_nativeSetPaused(JNIEnv *env, jclass cls, jboolean on)
+{
+    (void)env; (void)cls;
+    w64_set_paused(on ? 1 : 0);
+}

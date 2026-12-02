@@ -187,6 +187,25 @@ static void rebind_pbo(uint32_t pbo)
     HOST(bb, "glBindBuffer", void (*)(uint32_t, uint32_t));
     bb(0x88EC, pbo);
 }
+/* Memory of the textures that arrive DXT-compressed and are stored decompressed. W64_TEX16=1
+ * (launcher "ahorrar memoria de texturas") stores them as RGBA4 - half the memory of RGBA8; ES
+ * converts the RGBA8 uploads itself. */
+static uint64_t g_texmem;
+static uint32_t dxt_store_fmt(void)
+{
+    static int t16 = -1;
+    if (t16 < 0) { const char *e = getenv("W64_TEX16"); t16 = e && atoi(e) != 0; if (t16) w64_log("[gl-es] DXT textures stored as RGBA4 (half memory)"); }
+    return t16 ? 0x8056 /* RGBA4 */ : 0x8058 /* RGBA8 */;
+}
+static void texmem_add(int64_t w, int64_t h, int64_t d, int levels)
+{
+    uint64_t px = 0;
+    for (int l = 0; l < (levels > 0 ? levels : 1); l++) { px += (uint64_t)(w > 0 ? w : 1) * (uint64_t)(h > 0 ? h : 1) * (uint64_t)(d > 0 ? d : 1); w >>= 1; h >>= 1; }
+    g_texmem += px * (dxt_store_fmt() == 0x8056 ? 2 : 4);
+    static uint64_t last;
+    if (g_texmem - last >= 64ull << 20) { last = g_texmem; w64_log("[gl-es] decompressed DXT textures: %llu MB", (unsigned long long)(g_texmem >> 20)); }
+}
+
 /* decode w x h (x d) of DXT blocks into a tightly packed RGBA8 buffer */
 static uint8_t *dxt_decode(uint32_t fmt, const uint8_t *src, int w, int h, int d)
 {
@@ -250,7 +269,8 @@ static void es_glCompressedTexImage2D(CPU *c)
     const uint8_t *src = AP(7) || pbo_bound() ? map_src(AP(7), (size_t)size, &pbo) : NULL;
     uint8_t *rgba = src ? dxt_decode(fmt, src, w, h, 1) : NULL;
     if (src) unmap_src(pbo);
-    p(tgt, lvl, 0x8058, w, h, 0, 0x1908, 0x1401, rgba);
+    texmem_add(w, h, 1, 1);
+    p(tgt, lvl, (int32_t)dxt_store_fmt(), w, h, 0, 0x1908, 0x1401, rgba);
     if (src) rebind_pbo(pbo);
     free(rgba);
     RETV();
@@ -265,7 +285,8 @@ static void es_glCompressedTexImage3D(CPU *c)
     const uint8_t *src = AP(8) || pbo_bound() ? map_src(AP(8), (size_t)size, &pbo) : NULL;
     uint8_t *rgba = src ? dxt_decode(fmt, src, w, h, d) : NULL;
     if (src) unmap_src(pbo);
-    p(tgt, lvl, 0x8058, w, h, d, 0, 0x1908, 0x1401, rgba);
+    texmem_add(w, h, d, 1);
+    p(tgt, lvl, (int32_t)dxt_store_fmt(), w, h, d, 0, 0x1908, 0x1401, rgba);
     if (src) rebind_pbo(pbo);
     free(rgba);
     RETV();
@@ -274,8 +295,9 @@ static void es_glTexStorage3D(CPU *c)
 {
     if (!w64_gles || has_s3tc() || !is_dxt(AU(2))) DESKTOP("glTexStorage3D");
     HOST(p, "glTexStorage3D", void (*)(uint32_t, int32_t, uint32_t, int32_t, int32_t, int32_t));
-    w64_log("[gl-es] glTexStorage3D DXT %#x %dx%dx%d -> RGBA8", AU(2), AI(3), AI(4), AI(5));
-    p(AU(0), AI(1), 0x8058, AI(3), AI(4), AI(5));
+    w64_log("[gl-es] glTexStorage3D DXT %#x %dx%dx%d levels %d", AU(2), AI(3), AI(4), AI(5), AI(1));
+    texmem_add(AI(3), AI(4), AI(5), AI(1));
+    p(AU(0), AI(1), dxt_store_fmt(), AI(3), AI(4), AI(5));
     RETV();
 }
 static void es_glTexStorage2D(CPU *c)
@@ -283,7 +305,8 @@ static void es_glTexStorage2D(CPU *c)
     vp_backtrace(c, "glTexStorage2D", AI(3), AI(4));
     if (!w64_gles || has_s3tc() || !is_dxt(AU(2))) DESKTOP("glTexStorage2D");
     HOST(p, "glTexStorage2D", void (*)(uint32_t, int32_t, uint32_t, int32_t, int32_t));
-    p(AU(0), AI(1), 0x8058, AI(3), AI(4));
+    texmem_add(AI(3), AI(4), 1, AI(1));
+    p(AU(0), AI(1), dxt_store_fmt(), AI(3), AI(4));
     RETV();
 }
 
@@ -351,7 +374,7 @@ static void swap_rb(uint8_t *p, size_t npx) { for (size_t i = 0; i < npx; i++) {
 static int es_tex_fix(int32_t *ifmt, uint32_t *fmt, uint32_t *type)
 {
     int sw = 0;
-    if (is_dxt((uint32_t)*ifmt) && !has_s3tc()) { *ifmt = 0x8058; *fmt = 0x1908; *type = 0x1401; }
+    if (is_dxt((uint32_t)*ifmt) && !has_s3tc()) { *ifmt = (int32_t)dxt_store_fmt(); *fmt = 0x1908; *type = 0x1401; }
     if (*fmt == 0x80E1 /* BGRA */) { *fmt = 0x1908; sw = 1; }
     if (*type == 0x8367 /* UNSIGNED_INT_8_8_8_8_REV */) *type = 0x1401;
     switch (*ifmt) {
@@ -364,7 +387,7 @@ static int es_tex_fix(int32_t *ifmt, uint32_t *fmt, uint32_t *type)
     case 0x81A5: /* DEPTH_COMPONENT16 */ if (*type == 0x1406) *ifmt = 0x8CAC; break;
     case 0x81A7: /* DEPTH_COMPONENT32 */ *ifmt = 0x8CAC; *type = 0x1406; break;
     case 0x84F9: /* DEPTH_STENCIL */ *ifmt = 0x88F0; /* DEPTH24_STENCIL8 */ *type = 0x84FA; break;
-    case 0x8058: /* RGBA8 */ if (*type != 0x1401) *type = 0x1401; break;
+    case 0x8058: /* RGBA8 */ case 0x8056: /* RGBA4 (DXT stored small) */ if (*type != 0x1401) *type = 0x1401; break;
     case 0x8051: /* RGB8 */ break;
     case 0x8C41: /* SRGB8 */ case 0x8C43: /* SRGB8_ALPHA8 */ break;
     }
@@ -427,6 +450,7 @@ static void es_glTexImage2D(CPU *c)
     int32_t lvl = AI(1), ifmt = AI(2), w = AI(3), h = AI(4), b = AI(5);
     const void *data = AP(8);
     log_tex_once("glTexImage2D", ifmt, fmt, type);
+    if (is_dxt((uint32_t)ifmt) && !has_s3tc() && lvl == 0) texmem_add(w, h, 1, 1);
     int sw = es_tex_fix(&ifmt, &fmt, &type);
     float *fl = es_float_fix(ifmt, fmt, &type, data, w, h);
     if (fl) { p(tgt, lvl, ifmt, w, h, b, fmt, type, fl); free(fl); RETV(); }
@@ -467,6 +491,7 @@ static void es_glTexImage3D(CPU *c)
     const void *data = AP(9);
     log_tex_once("glTexImage3D", ifmt, fmt, type);
     if (getenv("W64_TEXLOG")) w64_log("[gl-es] glTexImage3D %dx%dx%d internal %#x", w, h, d, ifmt);
+    if (is_dxt((uint32_t)ifmt) && !has_s3tc() && lvl == 0) texmem_add(w, h, d, 1);
     int sw = es_tex_fix(&ifmt, &fmt, &type);
     if (sw && data && type == 0x1401 && !pbo_bound()) {
         size_t n = (size_t)w * (size_t)h * (size_t)d;

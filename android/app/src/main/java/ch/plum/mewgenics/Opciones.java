@@ -24,6 +24,8 @@ final class Opciones {
     static final String VIB_NIVEL = "vib_nivel", VIB_LOGROS = "vib_logros";
     /** the original game fits its picture into 16:9 with black bars; off = the picture takes the screen's shape */
     static final String SIN_FRANJAS = "sin_franjas";
+    static final String SALTAR_INTRO = "saltar_intro", MEMORIA = "memoria";
+    static final String[] MEMORIA_NOMBRES = { "Normal", "Baja (unos 300 MB menos)", "Mínima (texturas ligeras, se nota en la imagen)" };
     /** touch gestures and on-screen buttons; battery saver */
     static final String GESTO_ZOOM = "gesto_zoom", GESTO_CAMARA = "gesto_camara", BOTONES = "botones_pantalla", AHORRO = "ahorro";
     static final String[] AHORRO_NOMBRES = { "Desactivado", "30 FPS si no tocas la pantalla en 4 s", "20 FPS si no tocas la pantalla en 4 s" };
@@ -77,10 +79,8 @@ final class Opciones {
     static final String[] AA_VALORES = { "0", "2", "4" };
 
     /** runtime W64_POSTFX mode */
-    static final String[] FILTRO_NOMBRES = { "Ninguno", "Nitidez (recomendado con resolución reducida)", "Suavizado de bordes (FXAA)",
-            "CRT / líneas de escaneo", "Colores vivos", "Modo nocturno (tonos cálidos)", "Nitidez + colores vivos",
-            "✨ Película antigua (sepia y grano)", "✨ Cómic (colores planos y tinta)", "✨ Pesadilla tóxica", "✨ Resplandor mágico",
-            "✨ Cuento pastel", "✨ Tinta en blanco y negro" };
+    static final String[] FILTRO_NOMBRES = { "Ninguno", "Nitidez", "Suavizado (FXAA)", "Líneas de escaneo", "Colores vivos",
+            "Modo nocturno", "Nitidez + colores vivos", "LCD", "TV retro" };
 
     /** dead zone in millimetres: a finger that stays inside is a tap where it landed */
     static final String[] ZONA_NOMBRES = { "Pequeña (1,5 mm)", "Normal (3 mm)", "Grande (5 mm)" };
@@ -147,7 +147,8 @@ final class Opciones {
     static boolean flag(Context c, String key) { asegurar(c); return prefs(c).getBoolean(key, flagPorDefecto(key)); }
     /** options that are on unless the player turned them off (older installs lack the key) */
     static boolean flagPorDefecto(String key) {
-        return key.equals(VIB_LOGROS) || key.equals(SIN_FRANJAS) || key.equals(GESTO_ZOOM) || key.equals(GESTO_CAMARA);
+        return key.equals(VIB_LOGROS) || key.equals(SIN_FRANJAS) || key.equals(GESTO_ZOOM) || key.equals(GESTO_CAMARA)
+                || key.equals(SALTAR_INTRO);
     }
 
     /** MediaTek (Dimensity) and other Mali GPUs get a lighter preset than Snapdragon/Adreno. */
@@ -212,6 +213,7 @@ final class Opciones {
                 + ";antialias=" + AA_VALORES[clamp(get(c, AA), AA_VALORES.length)]
                 + (flag(c, BOTONES) ? ";zcontrolbinding_hendturn_numbindings=1;zcontrolbinding_hendturn_0_buttonid=65"
                         + ";zcontrolbinding_hendturn_0_direction=0;zcontrolbinding_hendturn_0_type=1" : "")
+                + (get(c, MEMORIA) >= 1 ? ";texture_scale_small=0.5;soundeffect_cache_size_mb=24;texture_atlas_size=2048" : "")
                 + opcional(c, RUIDO, "noise_and_grain", EFECTO_VALORES)
                 + opcional(c, VINETA, "vignette_flicker", VINETA_VALORES)
                 + opcional(c, ESCALA_TEXTOS, "ui_tooltip_scale", ESCALA_VALORES)

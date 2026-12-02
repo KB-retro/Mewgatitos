@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.0 (Mewgatitos)
+- El menú rápido pausa el juego de verdad (lógica, sonido y reloj del juego congelados) y se adapta al ancho
+  de la pantalla sin desplazarse; botones Lanzador y Salir; sin textos explicativos.
+- Botón Atrás: también por la vía de Android 13+ (OnBackInvokedCallback) y al pulsar, no al soltar.
+- Filtros: se quitan los seis especiales; nuevos LCD y TV retro (pantalla curvada, máscara de sombra,
+  esquinas redondeadas); el CRT se llama «Líneas de escaneo».
+- Saltar el vídeo de introducción (opción, activada): el runtime detecta cuándo empieza a sonar y mantiene
+  pulsado «saltar» como haría el jugador.
+- Uso de memoria: Normal / Baja / Mínima (texturas RGBA4).
+- Lanzador: sin barras de Android, botón Salir, opciones a pantalla completa con las secciones a la
+  izquierda; icono adaptativo (redondo).
+
+
 ## 0.5.0 (Mewgatitos)
 - Lanzador nuevo: ilustración de fondo con zoom y paneo lentos, brasas animadas, botón «JUGAR» que late,
   accesos con icono y panel de opciones que entra deslizando, organizado en pestañas (Juego, Pantalla,

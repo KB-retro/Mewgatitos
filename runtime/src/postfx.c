@@ -22,6 +22,7 @@ static volatile int g_mode = -1, g_strength = 50, g_fps = -1;
 static uint32_t g_fbo, g_tex, g_rb, g_prog, g_vao;
 static int32_t g_w, g_h;
 static int g_failed;
+static volatile int g_dirty;      /* filter changed from the quick menu */
 
 static void cfg(void)
 {
@@ -34,7 +35,7 @@ static void cfg(void)
         if (s) g_strength = atoi(s + 1);
         if (g_strength < 0) g_strength = 0;
         if (g_strength > 100) g_strength = 100;
-        if (g_mode < 0 || g_mode > 12) g_mode = 0;
+        if (g_mode < 0 || g_mode > 8) g_mode = 0;
     }
     e = getenv("W64_FPS_LIMIT");
     g_fps = e ? atoi(e) : 0;
@@ -49,11 +50,12 @@ void w64_postfx_set(int mode, int strength)
 {
     cfg();
     if (!w64_gles) return;
-    if (mode < 0 || mode > 12) mode = 0;
+    if (mode < 0 || mode > 8) mode = 0;
     if (strength < 0) strength = 0;
     if (strength > 100) strength = 100;
     g_strength = strength;
     g_mode = mode;
+    g_dirty = 1;
     w64_log("[postfx] filter %d strength %d (quick menu)", mode, strength);
 }
 void w64_postfx_set_fps(int fps)
@@ -125,59 +127,45 @@ static const char *FS =
     "  return clamp(c, 0.0, 1.0);\n"
     "}\n"
     "vec3 warm(vec3 c) { return c * vec3(1.0, 1.0 - 0.12 * k, 1.0 - 0.35 * k); }\n"
-    "float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n"
-    "vec3 vintage(vec3 c) {\n"                                  /* old film: sepia, grain, flicker, vignette */
-    "  float l = luma(c);\n"
-    "  vec3 sep = vec3(l * 1.07, l * 0.88, l * 0.66) + vec3(0.04, 0.02, 0.0);\n"
-    "  c = mix(c, sep, 0.35 + 0.65 * k);\n"
-    "  c += (hash(floor(gl_FragCoord.xy * 0.5) + fract(tm * 7.0) * 91.0) - 0.5) * 0.10 * k;\n"
-    "  c *= 1.0 - 0.04 * k * sin(tm * 21.0);\n"
-    "  vec2 d = uv - 0.5;\n"
-    "  c *= 1.0 - 1.1 * k * dot(d, d);\n"
+    /* LCD: the picture as a grid of square cells, each split into R, G, B stripes with dark gaps */
+    "vec3 lcd() {\n"
+    "  float nx = min(400.0, 1.0 / (px.x * 3.0));\n"
+    "  vec2 cell = vec2(nx, nx * px.x / px.y);\n"
+    "  vec2 g = uv * cell;\n"
+    "  vec3 c = texture(t, (floor(g) + 0.5) / cell).rgb;\n"
+    "  vec2 f = fract(g);\n"
+    "  float sub = floor(f.x * 3.0);\n"
+    "  vec3 m = sub < 1.0 ? vec3(1.0, 0.3, 0.3) : sub < 2.0 ? vec3(0.3, 1.0, 0.3) : vec3(0.3, 0.3, 1.0);\n"
+    "  m = mix(vec3(1.0), m, 0.6 * k);\n"
+    "  float grid = smoothstep(0.0, 0.12, f.y) * smoothstep(1.0, 0.88, f.y);\n"
+    "  c *= m * mix(1.0, 0.45 + 0.55 * grid, k);\n"
+    "  return clamp(c * (1.0 + 0.45 * k), 0.0, 1.0);\n"
+    "}\n"
+    /* retro TV: curved glass, scanlines, shadow mask, colour fringes, rounded dark corners */
+    "vec3 tv() {\n"
+    "  vec2 cc = uv * 2.0 - 1.0;\n"
+    "  float bend = 0.06 + 0.10 * k;\n"
+    "  cc *= 1.0 + bend * dot(cc, cc) * vec2(0.6, 0.9);\n"
+    "  cc /= 1.0 + bend * 0.75;\n"
+    "  vec2 q = cc * 0.5 + 0.5;\n"
+    "  if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) return vec3(0.0);\n"
+    "  float ca = 0.0015 + 0.002 * k;\n"
+    "  vec3 c = vec3(texture(t, q + vec2(ca, 0.0)).r, texture(t, q).g, texture(t, q - vec2(ca, 0.0)).b);\n"
+    "  float n = min(270.0, 1.0 / (px.y * 3.0));\n"
+    "  c *= 1.0 - 0.45 * k * (0.5 + 0.5 * cos(q.y * n * 6.2831853));\n"
+    "  float mk = mod(floor(gl_FragCoord.x), 3.0);\n"
+    "  c *= mix(vec3(1.0), mk < 1.0 ? vec3(1.0, 0.75, 0.75) : mk < 2.0 ? vec3(0.75, 1.0, 0.75) : vec3(0.75, 0.75, 1.0), 0.5 * k);\n"
+    "  c *= 1.0 + 0.25 * k;\n"
+    "  vec2 e = abs(q * 2.0 - 1.0);\n"
+    "  float r = length(max(e - 0.9, 0.0)) * 10.0;\n"
+    "  c *= smoothstep(1.0, 0.85, r);\n"
+    "  c *= 1.0 - 0.35 * dot(cc, cc) * k;\n"
+    "  c *= 1.0 - 0.025 * k * sin(tm * 60.0);\n"
     "  return clamp(c, 0.0, 1.0);\n"
-    "}\n"
-    "vec3 comic(vec3 c) {\n"                                    /* posterized colour + ink outlines */
-    "  float lv = mix(8.0, 4.0, k);\n"
-    "  vec3 q = floor(c * lv + 0.5) / lv;\n"
-    "  float n = luma(texture(t, uv + vec2(0.0, px.y)).rgb), s = luma(texture(t, uv - vec2(0.0, px.y)).rgb);\n"
-    "  float e = luma(texture(t, uv + vec2(px.x, 0.0)).rgb), w = luma(texture(t, uv - vec2(px.x, 0.0)).rgb);\n"
-    "  float edge = length(vec2(e - w, n - s));\n"
-    "  float ink = smoothstep(0.10, 0.28, edge) * (0.5 + 0.5 * k);\n"
-    "  q = mix(vec3(luma(q)), q, 1.25);\n"
-    "  return clamp(q * (1.0 - ink), 0.0, 1.0);\n"
-    "}\n"
-    "vec3 toxic(vec3 c) {\n"                                    /* nightmare: sickly green, pulsing dark edges */
-    "  float l = luma(c);\n"
-    "  vec3 g = vec3(l * 0.75, l * 1.12, l * 0.55);\n"
-    "  c = mix(c, g, 0.5 + 0.4 * k);\n"
-    "  c = (c - 0.5) * (1.0 + 0.3 * k) + 0.5;\n"
-    "  vec2 d = uv - 0.5;\n"
-    "  c *= 1.0 - (1.2 + 0.25 * sin(tm * 1.7)) * k * dot(d, d);\n"
-    "  return clamp(c, 0.0, 1.0);\n"
-    "}\n"
-    "vec3 glow(vec3 c) {\n"                                     /* soft dreamy bloom of the bright parts */
-    "  vec3 acc = vec3(0.0);\n"
-    "  for (int i = 0; i < 8; i++) {\n"
-    "    float a = float(i) * 0.785398;\n"
-    "    vec2 o = vec2(cos(a), sin(a)) * px * 5.0;\n"
-    "    vec3 sm = texture(t, uv + o).rgb + texture(t, uv + o * 2.2).rgb;\n"
-    "    acc += max(sm * 0.5 - 0.62, 0.0);\n"
-    "  }\n"
-    "  return clamp(c + acc * 0.2 * (0.4 + k) + vec3(0.02, 0.01, 0.0) * k, 0.0, 1.0);\n"
-    "}\n"
-    "vec3 pastel(vec3 c) {\n"                                   /* storybook: lifted shadows, soft warm colours */
-    "  c = mix(c, vec3(1.0, 0.96, 0.9), 0.12 * k);\n"
-    "  c = 0.08 * k + c * (1.0 - 0.1 * k);\n"
-    "  float l = luma(c);\n"
-    "  c = mix(vec3(l), c, 1.0 + 0.25 * k);\n"
-    "  return clamp(c, 0.0, 1.0);\n"
-    "}\n"
-    "vec3 ink(vec3 c) {\n"                                      /* black-and-white ink, high contrast */
-    "  float l = luma(sharpen(c));\n"
-    "  l = smoothstep(0.15 + 0.15 * k, 0.85 - 0.15 * k, l);\n"
-    "  return vec3(l) * vec3(1.0, 0.98, 0.94);\n"
     "}\n"
     "void main() {\n"
+    "  if (mode == 7) { o = vec4(lcd(), 1.0); return; }\n"
+    "  if (mode == 8) { o = vec4(tv(), 1.0); return; }\n"
     "  vec3 c = texture(t, uv).rgb;\n"
     "  if (mode == 1) c = sharpen(c);\n"
     "  else if (mode == 2) c = fxaa(c);\n"
@@ -185,12 +173,6 @@ static const char *FS =
     "  else if (mode == 4) c = vivid(c);\n"
     "  else if (mode == 5) c = warm(c);\n"
     "  else if (mode == 6) c = vivid(sharpen(c));\n"
-    "  else if (mode == 7) c = vintage(c);\n"
-    "  else if (mode == 8) c = comic(c);\n"
-    "  else if (mode == 9) c = toxic(c);\n"
-    "  else if (mode == 10) c = glow(c);\n"
-    "  else if (mode == 11) c = pastel(c);\n"
-    "  else if (mode == 12) c = ink(c);\n"
     "  o = vec4(c, 1.0);\n"
     "}\n";
 
@@ -460,6 +442,17 @@ static void present(SDL_Window *win)
     if ((pw != g_w || ph != g_h) && pw > 0 && ph > 0) setup_fbo(pw, ph);
 }
 
+/* paused game: draw the frozen frame again with a changed filter (only once the offscreen frame
+ * exists - it still holds the last picture). Returns 1 when something was drawn. */
+int w64_postfx_redraw(SDL_Window *w)
+{
+    if (!g_dirty) return 0;
+    g_dirty = 0;
+    if (!g_fbo || g_failed) return 0;
+    present(w);
+    return 1;
+}
+
 /* called by SDL_GL_SwapWindow before the frame captures (they then read the filtered image) */
 void w64_postfx_before_swap(SDL_Window *w)
 {
@@ -475,7 +468,7 @@ void w64_postfx_before_swap(SDL_Window *w)
         static uint64_t t0; uint64_t now = w64_now_ns(); if (!t0) t0 = now;
         double el = (double)(now - t0) / 1e9;
         static int last = -1;
-        int m = el < cs ? 0 : (int)((el - cs) / ce) % 13;
+        int m = el < cs ? 0 : (int)((el - cs) / ce) % 9;
         if (m != last) { last = m; w64_postfx_set(m, 60); }
     }
     present(w);

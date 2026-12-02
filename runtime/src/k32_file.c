@@ -167,6 +167,60 @@ static uint32_t attrs_of(const struct stat *st, const char *name)
  * keeps ~4.7 GB on the heap at full quality, above what Android lets a foreground app hold.
  * Its own settings texture_scale_* (bitmap resolution) and curve_resolution (vector tessellation)
  * bring that down; missing keys are added to settings.txt before the game reads it. */
+/* ---- resources.gpak watcher: which entry the game reads (intro skip, W64_GPAKLOG) ----
+ * index: u32 count, {u16 len, name, u32 size}..., data back to back */
+typedef struct { uint64_t off, size; char name[96]; } gpent_t;
+static gpent_t *g_gp;
+static int g_ngp = -1, g_gpfd = -1;
+static void gpak_index(int fd)
+{
+    /* pread only: the game's own file position must not move */
+    g_ngp = 0;
+    uint32_t n = 0;
+    if (pread(fd, &n, 4, 0) != 4 || n > 200000) return;
+    g_gp = calloc(n, sizeof *g_gp);
+    if (!g_gp) return;
+    uint64_t pos = 4, total = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        uint16_t l = 0; uint32_t sz = 0; char nm[512];
+        if (pread(fd, &l, 2, (off_t)pos) != 2 || l >= sizeof nm || pread(fd, nm, l, (off_t)(pos + 2)) != l ||
+            pread(fd, &sz, 4, (off_t)(pos + 2 + l)) != 4) { n = i; break; }
+        nm[l] = 0;
+        pos += 6u + l;
+        snprintf(g_gp[i].name, sizeof g_gp[i].name, "%s", nm);
+        g_gp[i].size = sz; g_gp[i].off = total; total += sz;
+    }
+    for (uint32_t i = 0; i < n; i++) g_gp[i].off += pos;
+    g_ngp = (int)n;
+}
+static const char *gpak_entry(uint64_t off)
+{
+    int lo = 0, hi = g_ngp - 1;
+    while (lo <= hi) {
+        int m = (lo + hi) / 2;
+        if (off < g_gp[m].off) hi = m - 1;
+        else if (off >= g_gp[m].off + g_gp[m].size) lo = m + 1;
+        else return g_gp[m].name;
+    }
+    return NULL;
+}
+void w64_gpak_read_hook(const char *name);     /* gl_bridge.c: intro skip */
+static void gpak_watch(int fd, uint64_t off)
+{
+    if (g_gpfd != fd) return;
+    if (g_ngp < 0) gpak_index(fd);
+    const char *e = gpak_entry(off);
+    if (!e) return;
+    static const char *last;
+    if (e == last) return;
+    last = e;
+    static int log = -1;
+    if (log < 0) log = getenv("W64_GPAKLOG") != NULL;
+    uint64_t w64_frame_count(void);
+    if (log) w64_log("[gpak] frame %llu read %s", (unsigned long long)w64_frame_count(), e);
+    w64_gpak_read_hook(e);
+}
+
 static int lowmem(void)
 {
     const char *e = getenv("W64_LOWMEM");
@@ -278,6 +332,7 @@ static uint64_t open_file(const char *path, uint32_t access, uint32_t disp, uint
     if (fd < 0 && (of & O_ACCMODE) == O_RDWR && errno == EACCES) fd = open(path, (of & ~O_ACCMODE) | O_RDONLY | O_CLOEXEC, 0666);
     if (fd < 0) { w64_set_last_error(errno_to_win(errno)); return INVALID_HANDLE; }
     fobj_t *o = calloc(1, sizeof *o); o->fd = fd; snprintf(o->path, sizeof o->path, "%s", path);
+    { size_t L = strlen(path); if (L >= 15 && !strcasecmp(path + L - 15, "/resources.gpak") && g_gpfd < 0) g_gpfd = fd; }
     w64_set_last_error(exists && (disp == 2 || disp == 4) ? ERROR_ALREADY_EXISTS : 0);
     if (w64_trace) w64_log("[file] open %s -> fd %d", path, fd);
     return w64_handle_new(H_FILE, o);
@@ -302,6 +357,7 @@ static void CreateFileA_(CPU *c)
     RET(open_file(p, AU(1), AU(4), AU(5)));
 }
 
+
 static void ReadFile_(CPU *c)
 {
     fobj_t *o = fobj(A(0));
@@ -310,9 +366,11 @@ static void ReadFile_(CPU *c)
     ssize_t n;
     if (ov) {
         off_t off = (off_t)(rd32(ov + 16) | ((uint64_t)rd32(ov + 20) << 32));
+        gpak_watch(o->fd, (uint64_t)off);
         n = pread(o->fd, AP(1), AU(2), off);
         if (n >= 0) { wr64(ov, 0); wr64(ov + 8, (uint64_t)n); }
     } else {
+        if (o->fd == g_gpfd) gpak_watch(o->fd, (uint64_t)lseek(o->fd, 0, SEEK_CUR));
         n = read(o->fd, AP(1), AU(2));
     }
     if (n < 0) { w64_set_last_error(errno_to_win(errno)); if (A(3)) wr32(A(3), 0); RET(0); }
