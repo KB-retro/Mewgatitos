@@ -144,3 +144,11 @@ Java_ch_plum_mewgenics_MewActivity_nativePopAchievement(JNIEnv *env, jclass cls)
     if (!w64_steam_pop_unlock(n, sizeof n)) return NULL;
     return (*env)->NewStringUTF(env, n);
 }
+
+void w64_touch_arm_right(void);
+__attribute__((visibility("default"))) JNIEXPORT void JNICALL
+Java_ch_plum_mewgenics_MewActivity_nativeArmRightClick(JNIEnv *env, jclass cls)
+{
+    (void)env; (void)cls;
+    w64_touch_arm_right();
+}

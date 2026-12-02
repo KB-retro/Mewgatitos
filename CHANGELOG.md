@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0 (Mewgatitos)
+- Lanzador nuevo: ilustración de fondo con zoom y paneo lentos, brasas animadas, botón «JUGAR» que late,
+  accesos con icono y panel de opciones que entra deslizando, organizado en pestañas (Juego, Pantalla,
+  Gráficos, Controles, Mando, Rendimiento).
+- Menú rápido rediseñado (acciones a la izquierda, ajustes en vivo a la derecha) con animación de apertura.
+- Arreglado: el botón Atrás del teléfono no abría el menú rápido (se confundía con el botón de un mando).
+- Gestos: pellizcar = zoom (rueda del juego), arrastrar con dos dedos = mover la cámara (stick derecho de un
+  mando virtual), tocar con dos dedos sin moverlos = clic derecho.
+- Botones en pantalla opcionales: clic derecho para el siguiente toque, vista táctica (mantener) y terminar
+  turno (F8, asignada sola en los controles del juego).
+- Copias de seguridad de las partidas (ZIP) desde el lanzador y el menú rápido; restaurar aparta las actuales.
+- Ahorro de batería: 30 o 20 FPS mientras no tocas la pantalla.
+- Seis filtros especiales nuevos: película antigua, cómic, pesadilla tóxica, resplandor mágico, cuento pastel
+  y tinta en blanco y negro.
+- Filtro CRT: las líneas de escaneo ahora sobreviven al escalado de la imagen a la pantalla.
+
+
 ## 0.4.0 (Mewgatitos)
 - Auditoría:
   - Combate en OpenGL ES: el juego crea un lienzo RGBA16F con datos de 8 bits (válido en GL de escritorio,

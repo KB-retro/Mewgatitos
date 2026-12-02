@@ -37,6 +37,12 @@ Este proyecto parte del port original y añade:
   (arriba y abajo en 16:10, a los lados en móviles 20:9). El motor tiene un modo en el que el lienzo toma la
   forma de la ventana; el runtime lo activa (opción «Llenar la pantalla sin franjas negras», activada por
   defecto): la imagen llena la pantalla sin estirar ni recortar y la interfaz se ancla a los bordes.
+- **Lanzador animado** con la ilustración de fondo, brasas, opciones por pestañas y copias de seguridad de
+  las partidas (ZIP).
+- **Gestos**: pellizcar = zoom, arrastrar con dos dedos = cámara; **botones en pantalla** opcionales (clic
+  derecho, vista táctica, terminar turno); **ahorro de batería** (baja los FPS si no tocas la pantalla).
+- **12 filtros**: nitidez, FXAA, CRT, colores vivos, nocturno, nitidez + vivos, película antigua, cómic,
+  pesadilla tóxica, resplandor mágico, cuento pastel y tinta en blanco y negro.
 - **Menú rápido con el botón Atrás** durante el juego: filtro e intensidad, límite de FPS, contador de FPS,
   vibración, logros y acceso al menú de pausa del juego; los cambios se aplican al momento.
 - **Logros**: no hay Steam en Android, así que el runtime guarda en el teléfono los logros que desbloquea el
@@ -180,8 +186,10 @@ fotogramas) y el flujo de trabajo con dispositivos están en [`AGENTS.md`](AGENT
 Variables nuevas de Mewgatitos (las pone el lanzador; también sirven en el host):
 `W64_POSTFX=<modo>[:<intensidad>]`, `W64_FPS_LIMIT`, `W64_SETTINGS="clave=valor;…"`, `W64_TOUCH_SLOP_PX`,
 `W64_TOUCH_SNAP_PX`, `W64_TOUCH_SNAP_MS`, `W64_TOUCH_LONGPRESS_MS`, `W64_BIGCORES=1`, `W64_NOLETTERBOX=1`,
-`W64_STEAM_LANG`, `W64_STICK_SENS`, `W64_CAM_SENS`, `W64_STICK_DEADZONE`; depuración: `W64_VPLOG=1` (rectángulos de
-viewport/blit y de dónde se crean los lienzos 16:9), `W64_POSTFX_AT=<fotograma>:<modo>:<fuerza>`.
+`W64_STEAM_LANG`, `W64_STICK_SENS`, `W64_CAM_SENS`, `W64_STICK_DEADZONE`, `W64_TOUCH_ZOOM`, `W64_TOUCH_PAN`,
+`W64_FPS_IDLE`, `W64_IDLE_SECS`; depuración: `W64_VPLOG=1` (rectángulos de
+viewport/blit y de dónde se crean los lienzos 16:9), `W64_POSTFX_AT=<fotograma>:<modo>:<fuerza>`, `W64_POSTFX_CYCLE=<inicio s>:<cada s>` (recorre todos los filtros);
+entrada de prueba: `wheel x y n`, `pinch x y separación`, `rstick x y`, `mdown/mup`, `rdown/rup`, `kdown/kup Tecla`.
 
 ## Licencia
 

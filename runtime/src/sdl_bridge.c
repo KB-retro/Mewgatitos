@@ -322,6 +322,77 @@ static void release_pending(uint64_t at)
     g_has_pending = 0;
 }
 
+
+/* ---- two-finger gestures: pinch = mouse wheel (the game's zoom), drag = camera (right stick of a
+ * virtual pad, W64_TOUCH_PAN=1), both still = right click; W64_TOUCH_ZOOM=0 turns pinch off */
+static int g_two, g_gest, g_panned, g_arm_right, g_armed;
+static float g_rx, g_ry, g_d0, g_dlast, g_mx0, g_my0;
+static struct { SDL_FingerID id; float x, y; int on; } g_f[2];
+static void finger_set(const SDL_Event *e, int down)
+{
+    int k = -1;
+    for (int i = 0; i < 2; i++) if (g_f[i].on && g_f[i].id == e->tfinger.fingerID) k = i;
+    if (k < 0 && down) for (int i = 0; i < 2; i++) if (!g_f[i].on) { k = i; break; }
+    if (k < 0) return;
+    if (!down) { g_f[k].on = 0; return; }
+    g_f[k].id = e->tfinger.fingerID; g_f[k].x = e->tfinger.x; g_f[k].y = e->tfinger.y; g_f[k].on = 1;
+}
+static void two_measure(SDL_WindowID win, float *d, float *mx, float *my)
+{
+    int ww = 1280, wh = 720;
+    SDL_Window *w = SDL_GetWindowFromID(win);
+    if (w) SDL_GetWindowSize(w, &ww, &wh);
+    float x0 = g_f[0].x * ww, y0 = g_f[0].y * wh, x1 = g_f[1].x * ww, y1 = g_f[1].y * wh;
+    *d = sqrtf((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+    *mx = (x0 + x1) * 0.5f; *my = (y0 + y1) * 0.5f;
+}
+static int env_on(const char *n, int def) { const char *v = getenv(n); return v ? atoi(v) != 0 : def; }
+static void two_motion(SDL_WindowID win)
+{
+    if (!g_f[0].on || !g_f[1].on) return;
+    float d, mx, my;
+    two_measure(win, &d, &mx, &my);
+    int ww = 1280, wh = 720;
+    SDL_Window *w = SDL_GetWindowFromID(win);
+    if (w) SDL_GetWindowSize(w, &ww, &wh);
+    float slop = g_slop > 0 ? g_slop : ww * 0.02f;
+    if (!g_gest) {
+        if (fabsf(d - g_d0) > slop * 1.5f || dist2(mx, my, g_mx0, g_my0) > slop * slop * 2.25f) {
+            g_gest = 1; g_dlast = d;
+            w64_log("[touch] two-finger gesture");
+        } else return;
+    }
+    static int zoom = -1, pan = -1;
+    if (zoom < 0) { zoom = env_on("W64_TOUCH_ZOOM", 1); pan = env_on("W64_TOUCH_PAN", 0); }
+    float step = ww * 0.07f;
+    while (zoom && fabsf(d - g_dlast) >= step) {
+        float dir = d > g_dlast ? 1.0f : -1.0f;
+        g_dlast += dir * step;
+        SDL_Event m;
+        memset(&m, 0, sizeof m);
+        m.type = SDL_EVENT_MOUSE_WHEEL;
+        m.wheel.timestamp = SDL_GetTicksNS();
+        m.wheel.windowID = win;
+        m.wheel.which = 1;
+        m.wheel.y = dir; m.wheel.integer_y = (Sint32)dir;
+        m.wheel.mouse_x = mx; m.wheel.mouse_y = my;
+        q_motion_at(mx, my, win, 0);
+        q_push(&m);
+    }
+    if (pan) {
+        void w64_vpad_stick(float, float);
+        float r = ww * 0.12f;
+        w64_vpad_stick(-(mx - g_mx0) / r, -(my - g_my0) / r);
+        g_panned = 1;
+    }
+}
+/* "next tap is a right click" (on-screen button) */
+void w64_touch_arm_right(void) { g_arm_right = 1; }
+
+/* last player input (any touch, mouse, key or controller event), for the idle frame-rate limit */
+static volatile uint64_t g_input_ns;
+uint64_t w64_last_input_ns(void) { return g_input_ns; }
+
 static int touch_filter_inner(SDL_Event *e);
 static int touch_filter(SDL_Event *e)      /* 1 = deliver e, 0 = swallow */
 {
@@ -336,36 +407,51 @@ static int touch_filter_inner(SDL_Event *e)
     switch (e->type) {
     case SDL_EVENT_FINGER_DOWN:
         g_fingers++;
+        finger_set(e, 1);
         if (g_fingers == 2 && g_has_pending) {
-            SDL_Event r = g_pending;
-            r.button.button = SDL_BUTTON_RIGHT;
-            r.button.x = g_down_x; r.button.y = g_down_y;
-            g_has_pending = 0; g_right = 1; g_swallow_left_up = 1; g_lock = 0;
-            w64_log("[touch] two-finger tap -> right button at %.0f,%.0f", r.button.x, r.button.y);
-            q_push(&r);
+            /* two fingers: a right click if they lift without moving, otherwise pinch / pan */
+            g_has_pending = 0; g_swallow_left_up = 1; g_lock = 0;
+            g_two = 1; g_gest = 0; g_rx = g_down_x; g_ry = g_down_y;
+            two_measure(e->tfinger.windowID, &g_d0, &g_mx0, &g_my0);
+            g_dlast = g_d0;
         }
+        return 1;
+    case SDL_EVENT_FINGER_MOTION:
+        finger_set(e, 1);
+        if (g_two && g_fingers >= 2) two_motion(e->tfinger.windowID);
         return 1;
     case SDL_EVENT_FINGER_UP:
     case SDL_EVENT_FINGER_CANCELED:
         if (g_fingers > 0) g_fingers--;
-        if (g_right && g_fingers == 0) {
-            SDL_Event r;
-            memset(&r, 0, sizeof r);
-            r.type = SDL_EVENT_MOUSE_BUTTON_UP;
-            r.button.timestamp = SDL_GetTicksNS();
-            r.button.windowID = e->tfinger.windowID;
-            r.button.which = SDL_TOUCH_MOUSEID;
-            r.button.button = SDL_BUTTON_RIGHT;
-            r.button.clicks = 1;
-            r.button.x = g_mx; r.button.y = g_my;
-            g_right = 0;
-            w64_log("[touch] right button up");
-            q_push(&r);
+        finger_set(e, 0);
+        if (g_two && g_fingers == 0) {
+            if (!g_gest) {
+                SDL_Event r;
+                memset(&r, 0, sizeof r);
+                r.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+                r.button.timestamp = SDL_GetTicksNS();
+                r.button.windowID = e->tfinger.windowID;
+                r.button.which = 1;
+                r.button.button = SDL_BUTTON_RIGHT;
+                r.button.down = true;
+                r.button.clicks = 1;
+                r.button.x = g_rx; r.button.y = g_ry;
+                uint64_t now = SDL_GetTicksNS();
+                q_motion_at(g_rx, g_ry, r.button.windowID, now);
+                q_push_at(&r, now);
+                r.type = SDL_EVENT_MOUSE_BUTTON_UP; r.button.down = false;
+                q_push_at(&r, now + PRESS_NS);
+                w64_log("[touch] two-finger tap -> right click at %.0f,%.0f", g_rx, g_ry);
+            } else if (g_panned) {
+                void w64_vpad_stick(float, float);
+                w64_vpad_stick(0, 0);
+            }
+            g_two = 0; g_gest = 0; g_panned = 0;
         }
         return 1;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         if (e->button.which == SDL_TOUCH_MOUSEID && e->button.button == SDL_BUTTON_LEFT) {
-            if (g_right) return 0;
+            if (g_two) return 0;
             touch_cfg(e);
             uint64_t now = SDL_GetTicksNS();
             g_down_x = e->button.x; g_down_y = e->button.y;
@@ -374,6 +460,7 @@ static int touch_filter_inner(SDL_Event *e)
                 dist2(e->button.x, e->button.y, g_tap_x, g_tap_y) <= g_snap_px * g_snap_px) {
                 e->button.x = g_tap_x; e->button.y = g_tap_y; g_snapped = 1;
             }
+            if (g_arm_right) { g_arm_right = 0; g_armed = 1; e->button.button = SDL_BUTTON_RIGHT; w64_log("[touch] armed: this tap is a right click"); }
             g_pending = *e; g_has_pending = 1; g_pending_ns = now; g_lock = 1;
             return 0;
         }
@@ -381,6 +468,7 @@ static int touch_filter_inner(SDL_Event *e)
     case SDL_EVENT_MOUSE_BUTTON_UP:
         if (e->button.which == SDL_TOUCH_MOUSEID && e->button.button == SDL_BUTTON_LEFT) {
             if (g_swallow_left_up) { g_swallow_left_up = 0; g_lock = 0; return 0; }
+            if (g_armed) { e->button.button = SDL_BUTTON_RIGHT; g_armed = 0; }
             uint64_t now = SDL_GetTicksNS();
             if (g_lock) {
                 /* a tap (finger never left the dead zone): release where the press was */
@@ -399,6 +487,7 @@ static int touch_filter_inner(SDL_Event *e)
         return 1;
     case SDL_EVENT_MOUSE_MOTION:
         if (e->motion.which == SDL_TOUCH_MOUSEID) {
+            if (g_two) return 0;
             g_last_motion_ns = SDL_GetTicksNS();
             if (g_lock) {
                 if (g_slop < 0) touch_cfg(e);
@@ -463,6 +552,33 @@ static void SDL_GetJoystickAxis_(CPU *c)
     RET((uint64_t)(int64_t)stick_axis((int)AI(1), r));
 }
 
+
+/* ------------------------------------------------------------------ touch camera (virtual pad) */
+/* The game moves the battle/map camera only with a controller's right stick. Dragging with two
+ * fingers feeds a virtual gamepad that has nothing but that stick (attached on first use). */
+static SDL_Joystick *g_vpad;
+void w64_vpad_stick(float x, float y)
+{
+    if (!g_vpad) {
+        static int tried;
+        if (tried++) return;
+        SDL_VirtualJoystickDesc d;
+        SDL_INIT_INTERFACE(&d);
+        d.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+        d.naxes = 2;
+        d.axis_mask = (1u << SDL_GAMEPAD_AXIS_RIGHTX) | (1u << SDL_GAMEPAD_AXIS_RIGHTY);
+        d.name = "Mewgatitos touch camera";
+        SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+        SDL_JoystickID id = SDL_AttachVirtualJoystick(&d);
+        if (id) g_vpad = SDL_OpenJoystick(id);
+        w64_log("[touch] virtual camera stick %s", g_vpad ? "attached" : SDL_GetError());
+        if (!g_vpad) return;
+    }
+    if (x < -1) x = -1; if (x > 1) x = 1; if (y < -1) y = -1; if (y > 1) y = 1;
+    SDL_SetJoystickVirtualAxis(g_vpad, 0, (Sint16)(x * 32767.0f));
+    SDL_SetJoystickVirtualAxis(g_vpad, 1, (Sint16)(y * 32767.0f));
+}
+
 static uint64_t g_polls, g_events;
 uint64_t w64_frame_count(void);
 
@@ -525,6 +641,9 @@ static void SDL_PollEvent_(CPU *c)
     g_polls++;
     if (r) {
         g_events++;
+        if ((e->type >= SDL_EVENT_KEY_DOWN && e->type <= SDL_EVENT_KEY_UP) || (e->type >= SDL_EVENT_MOUSE_MOTION && e->type <= SDL_EVENT_MOUSE_WHEEL) ||
+            (e->type >= SDL_EVENT_JOYSTICK_AXIS_MOTION && e->type <= SDL_EVENT_GAMEPAD_BUTTON_UP) || (e->type >= SDL_EVENT_FINGER_DOWN && e->type <= SDL_EVENT_FINGER_CANCELED))
+            g_input_ns = w64_now_ns();
         if (e->type == SDL_EVENT_GAMEPAD_AXIS_MOTION) e->gaxis.value = stick_axis(e->gaxis.axis, e->gaxis.value);
         else if (e->type == SDL_EVENT_JOYSTICK_AXIS_MOTION) e->jaxis.value = stick_axis(e->jaxis.axis, e->jaxis.value);
         if (g_touch) track_mouse(e);

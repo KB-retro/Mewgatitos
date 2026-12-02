@@ -34,7 +34,7 @@ static void cfg(void)
         if (s) g_strength = atoi(s + 1);
         if (g_strength < 0) g_strength = 0;
         if (g_strength > 100) g_strength = 100;
-        if (g_mode < 0 || g_mode > 6) g_mode = 0;
+        if (g_mode < 0 || g_mode > 12) g_mode = 0;
     }
     e = getenv("W64_FPS_LIMIT");
     g_fps = e ? atoi(e) : 0;
@@ -49,7 +49,7 @@ void w64_postfx_set(int mode, int strength)
 {
     cfg();
     if (!w64_gles) return;
-    if (mode < 0 || mode > 6) mode = 0;
+    if (mode < 0 || mode > 12) mode = 0;
     if (strength < 0) strength = 0;
     if (strength > 100) strength = 100;
     g_strength = strength;
@@ -82,6 +82,7 @@ static const char *FS =
     "uniform vec2 px;\n"          /* 1 / size */
     "uniform int mode;\n"
     "uniform float k;\n"          /* strength 0..1 */
+    "uniform float tm;\n"         /* seconds, for animated filters */
     "float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }\n"
     "vec3 sharpen(vec3 c) {\n"
     "  vec3 n = texture(t, uv + vec2(0.0, px.y)).rgb, s = texture(t, uv - vec2(0.0, px.y)).rgb;\n"
@@ -113,14 +114,69 @@ static const char *FS =
     "  return mix(c, r, 0.5 + 0.5 * k);\n"
     "}\n"
     "vec3 crt(vec3 c) {\n"
-    "  float line = mod(floor(gl_FragCoord.y), 2.0);\n"                 /* every other row darker */
-    "  c *= 1.0 - 0.35 * k * line;\n"
+    /* ~270 scanlines over the picture (at least 3 render pixels each), smooth profile: they survive
+     * the compositor scaling the render buffer up to the screen, which blurs 1-px rows away */
+    "  float n = min(270.0, 1.0 / (px.y * 3.0));\n"
+    "  float line = 0.5 + 0.5 * cos(uv.y * n * 6.2831853);\n"
+    "  c *= 1.0 - 0.55 * k * line;\n"
     "  c *= 1.0 + 0.12 * k;\n"
     "  vec2 d = uv - 0.5;\n"
     "  c *= 1.0 - 0.6 * k * dot(d, d);\n"                                 /* vignette */
     "  return clamp(c, 0.0, 1.0);\n"
     "}\n"
     "vec3 warm(vec3 c) { return c * vec3(1.0, 1.0 - 0.12 * k, 1.0 - 0.35 * k); }\n"
+    "float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n"
+    "vec3 vintage(vec3 c) {\n"                                  /* old film: sepia, grain, flicker, vignette */
+    "  float l = luma(c);\n"
+    "  vec3 sep = vec3(l * 1.07, l * 0.88, l * 0.66) + vec3(0.04, 0.02, 0.0);\n"
+    "  c = mix(c, sep, 0.35 + 0.65 * k);\n"
+    "  c += (hash(floor(gl_FragCoord.xy * 0.5) + fract(tm * 7.0) * 91.0) - 0.5) * 0.10 * k;\n"
+    "  c *= 1.0 - 0.04 * k * sin(tm * 21.0);\n"
+    "  vec2 d = uv - 0.5;\n"
+    "  c *= 1.0 - 1.1 * k * dot(d, d);\n"
+    "  return clamp(c, 0.0, 1.0);\n"
+    "}\n"
+    "vec3 comic(vec3 c) {\n"                                    /* posterized colour + ink outlines */
+    "  float lv = mix(8.0, 4.0, k);\n"
+    "  vec3 q = floor(c * lv + 0.5) / lv;\n"
+    "  float n = luma(texture(t, uv + vec2(0.0, px.y)).rgb), s = luma(texture(t, uv - vec2(0.0, px.y)).rgb);\n"
+    "  float e = luma(texture(t, uv + vec2(px.x, 0.0)).rgb), w = luma(texture(t, uv - vec2(px.x, 0.0)).rgb);\n"
+    "  float edge = length(vec2(e - w, n - s));\n"
+    "  float ink = smoothstep(0.10, 0.28, edge) * (0.5 + 0.5 * k);\n"
+    "  q = mix(vec3(luma(q)), q, 1.25);\n"
+    "  return clamp(q * (1.0 - ink), 0.0, 1.0);\n"
+    "}\n"
+    "vec3 toxic(vec3 c) {\n"                                    /* nightmare: sickly green, pulsing dark edges */
+    "  float l = luma(c);\n"
+    "  vec3 g = vec3(l * 0.75, l * 1.12, l * 0.55);\n"
+    "  c = mix(c, g, 0.5 + 0.4 * k);\n"
+    "  c = (c - 0.5) * (1.0 + 0.3 * k) + 0.5;\n"
+    "  vec2 d = uv - 0.5;\n"
+    "  c *= 1.0 - (1.2 + 0.25 * sin(tm * 1.7)) * k * dot(d, d);\n"
+    "  return clamp(c, 0.0, 1.0);\n"
+    "}\n"
+    "vec3 glow(vec3 c) {\n"                                     /* soft dreamy bloom of the bright parts */
+    "  vec3 acc = vec3(0.0);\n"
+    "  for (int i = 0; i < 8; i++) {\n"
+    "    float a = float(i) * 0.785398;\n"
+    "    vec2 o = vec2(cos(a), sin(a)) * px * 5.0;\n"
+    "    vec3 sm = texture(t, uv + o).rgb + texture(t, uv + o * 2.2).rgb;\n"
+    "    acc += max(sm * 0.5 - 0.62, 0.0);\n"
+    "  }\n"
+    "  return clamp(c + acc * 0.2 * (0.4 + k) + vec3(0.02, 0.01, 0.0) * k, 0.0, 1.0);\n"
+    "}\n"
+    "vec3 pastel(vec3 c) {\n"                                   /* storybook: lifted shadows, soft warm colours */
+    "  c = mix(c, vec3(1.0, 0.96, 0.9), 0.12 * k);\n"
+    "  c = 0.08 * k + c * (1.0 - 0.1 * k);\n"
+    "  float l = luma(c);\n"
+    "  c = mix(vec3(l), c, 1.0 + 0.25 * k);\n"
+    "  return clamp(c, 0.0, 1.0);\n"
+    "}\n"
+    "vec3 ink(vec3 c) {\n"                                      /* black-and-white ink, high contrast */
+    "  float l = luma(sharpen(c));\n"
+    "  l = smoothstep(0.15 + 0.15 * k, 0.85 - 0.15 * k, l);\n"
+    "  return vec3(l) * vec3(1.0, 0.98, 0.94);\n"
+    "}\n"
     "void main() {\n"
     "  vec3 c = texture(t, uv).rgb;\n"
     "  if (mode == 1) c = sharpen(c);\n"
@@ -129,6 +185,12 @@ static const char *FS =
     "  else if (mode == 4) c = vivid(c);\n"
     "  else if (mode == 5) c = warm(c);\n"
     "  else if (mode == 6) c = vivid(sharpen(c));\n"
+    "  else if (mode == 7) c = vintage(c);\n"
+    "  else if (mode == 8) c = comic(c);\n"
+    "  else if (mode == 9) c = toxic(c);\n"
+    "  else if (mode == 10) c = glow(c);\n"
+    "  else if (mode == 11) c = pastel(c);\n"
+    "  else if (mode == 12) c = ink(c);\n"
     "  o = vec4(c, 1.0);\n"
     "}\n";
 
@@ -368,11 +430,12 @@ static void present(SDL_Window *win)
     vp(0, 0, g_w, g_h);
     cm(1, 1, 1, 1);
     up(g_prog);
-    static int32_t lt = -2, lpx, lmode, lk;
+    static int32_t lt = -2, lpx, lmode, lk, ltm;
     static uint32_t lprog;
     if (lprog != g_prog) { lt = -2; lprog = g_prog; }
-    if (lt == -2) { lt = ul(g_prog, "t"); lpx = ul(g_prog, "px"); lmode = ul(g_prog, "mode"); lk = ul(g_prog, "k"); }
+    if (lt == -2) { lt = ul(g_prog, "t"); lpx = ul(g_prog, "px"); lmode = ul(g_prog, "mode"); lk = ul(g_prog, "k"); ltm = ul(g_prog, "tm"); }
     u1i(lt, 0); u2f(lpx, 1.0f / (float)g_w, 1.0f / (float)g_h); u1i(lmode, g_mode); u1f(lk, (float)g_strength / 100.0f);
+    u1f(ltm, (float)((w64_now_ns() / 1000000ull) % 3600000ull) / 1000.0f);
     bv(g_vao);
     bt(0x0DE1, g_tex);
     bs(0, 0);
@@ -405,6 +468,16 @@ void w64_postfx_before_swap(SDL_Window *w)
     if (at == -2) { const char *e = getenv("W64_POSTFX_AT"); at = -1; if (e && sscanf(e, "%d:%d:%d", &at, &am, &as) != 3) at = -1; }
     uint64_t w64_frame_count(void);
     if (at >= 0 && w64_frame_count() == (uint64_t)at) w64_postfx_set(am, as);
+    /* host test: W64_POSTFX_CYCLE=<start s>:<every s> steps through every filter at 60 % */
+    static double cs = -2, ce;
+    if (cs == -2) { const char *e = getenv("W64_POSTFX_CYCLE"); cs = -1; if (e && sscanf(e, "%lf:%lf", &cs, &ce) != 2) cs = -1; }
+    if (cs >= 0) {
+        static uint64_t t0; uint64_t now = w64_now_ns(); if (!t0) t0 = now;
+        double el = (double)(now - t0) / 1e9;
+        static int last = -1;
+        int m = el < cs ? 0 : (int)((el - cs) / ce) % 13;
+        if (m != last) { last = m; w64_postfx_set(m, 60); }
+    }
     present(w);
 }
 
@@ -412,9 +485,20 @@ void w64_postfx_before_swap(SDL_Window *w)
 void w64_postfx_after_swap(void)
 {
     cfg();
-    if (g_fps <= 0) return;
+    /* battery saver (W64_FPS_IDLE=<fps>): that rate after W64_IDLE_SECS (default 4) without input */
+    static int idle = -1, idle_s;
+    if (idle < 0) { const char *e = getenv("W64_FPS_IDLE"); idle = e ? atoi(e) : 0; e = getenv("W64_IDLE_SECS"); idle_s = e ? atoi(e) : 4; if (idle_s < 1) idle_s = 4;
+                    if (idle > 0) w64_log("[postfx] battery saver: %d fps after %d s without input", idle, idle_s); }
+    int fps = g_fps;
+    uint64_t now = w64_now_ns();
+    if (idle > 0) {
+        uint64_t w64_last_input_ns(void);
+        uint64_t li = w64_last_input_ns();
+        if (now > li + (uint64_t)idle_s * 1000000000ull && (fps <= 0 || idle < fps)) fps = idle;
+    }
+    if (fps <= 0) return;
     static uint64_t next;
-    uint64_t period = 1000000000ull / (uint64_t)g_fps, now = w64_now_ns();
+    uint64_t period = 1000000000ull / (uint64_t)fps;
     if (!next || now > next + period) next = now;       /* first frame or far behind: resync */
     else if (now < next) {
         struct timespec ts = { (time_t)((next - now) / 1000000000ull), (long)((next - now) % 1000000000ull) };

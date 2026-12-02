@@ -24,6 +24,10 @@ final class Opciones {
     static final String VIB_NIVEL = "vib_nivel", VIB_LOGROS = "vib_logros";
     /** the original game fits its picture into 16:9 with black bars; off = the picture takes the screen's shape */
     static final String SIN_FRANJAS = "sin_franjas";
+    /** touch gestures and on-screen buttons; battery saver */
+    static final String GESTO_ZOOM = "gesto_zoom", GESTO_CAMARA = "gesto_camara", BOTONES = "botones_pantalla", AHORRO = "ahorro";
+    static final String[] AHORRO_NOMBRES = { "Desactivado", "30 FPS si no tocas la pantalla en 4 s", "20 FPS si no tocas la pantalla en 4 s" };
+    static final int[] AHORRO_FPS = { 0, 30, 20 };
 
     /** game settings that are left alone unless chosen here (index 0 = "como en el juego") */
     static final String RUIDO = "ruido", VINETA = "vineta", ESCALA_TEXTOS = "escala_textos", ESCALA_BARRA = "escala_barra";
@@ -74,7 +78,9 @@ final class Opciones {
 
     /** runtime W64_POSTFX mode */
     static final String[] FILTRO_NOMBRES = { "Ninguno", "Nitidez (recomendado con resolución reducida)", "Suavizado de bordes (FXAA)",
-            "CRT / líneas de escaneo", "Colores vivos", "Modo nocturno (tonos cálidos)", "Nitidez + colores vivos" };
+            "CRT / líneas de escaneo", "Colores vivos", "Modo nocturno (tonos cálidos)", "Nitidez + colores vivos",
+            "✨ Película antigua (sepia y grano)", "✨ Cómic (colores planos y tinta)", "✨ Pesadilla tóxica", "✨ Resplandor mágico",
+            "✨ Cuento pastel", "✨ Tinta en blanco y negro" };
 
     /** dead zone in millimetres: a finger that stays inside is a tap where it landed */
     static final String[] ZONA_NOMBRES = { "Pequeña (1,5 mm)", "Normal (3 mm)", "Grande (5 mm)" };
@@ -138,7 +144,11 @@ final class Opciones {
         if (p.contains(VIB_NIVEL)) return clamp(p.getInt(VIB_NIVEL, 0), VIB_NOMBRES.length);
         return p.getBoolean(VIBRACION, false) ? 2 : 0;
     }
-    static boolean flag(Context c, String key) { asegurar(c); return prefs(c).getBoolean(key, false); }
+    static boolean flag(Context c, String key) { asegurar(c); return prefs(c).getBoolean(key, flagPorDefecto(key)); }
+    /** options that are on unless the player turned them off (older installs lack the key) */
+    static boolean flagPorDefecto(String key) {
+        return key.equals(VIB_LOGROS) || key.equals(SIN_FRANJAS) || key.equals(GESTO_ZOOM) || key.equals(GESTO_CAMARA);
+    }
 
     /** MediaTek (Dimensity) and other Mali GPUs get a lighter preset than Snapdragon/Adreno. */
     static boolean esMediaTek() {
@@ -168,6 +178,10 @@ final class Opciones {
                 .putInt(VIB_NIVEL, 0)
                 .putBoolean(VIB_LOGROS, true)
                 .putBoolean(SIN_FRANJAS, true)
+                .putBoolean(GESTO_ZOOM, true)
+                .putBoolean(GESTO_CAMARA, true)
+                .putBoolean(BOTONES, false)
+                .putInt(AHORRO, 0)
                 .putInt(FPS, 2)                         // 60
                 .putInt(TEXTURAS, 0)
                 .putInt(VECTORES, 0)
@@ -196,6 +210,8 @@ final class Opciones {
         return "texture_scale_big=" + TEXTURAS_VALORES[clamp(get(c, TEXTURAS), TEXTURAS_VALORES.length)]
                 + ";curve_resolution=" + VECTORES_VALORES[clamp(get(c, VECTORES), VECTORES_VALORES.length)]
                 + ";antialias=" + AA_VALORES[clamp(get(c, AA), AA_VALORES.length)]
+                + (flag(c, BOTONES) ? ";zcontrolbinding_hendturn_numbindings=1;zcontrolbinding_hendturn_0_buttonid=65"
+                        + ";zcontrolbinding_hendturn_0_direction=0;zcontrolbinding_hendturn_0_type=1" : "")
                 + opcional(c, RUIDO, "noise_and_grain", EFECTO_VALORES)
                 + opcional(c, VINETA, "vignette_flicker", VINETA_VALORES)
                 + opcional(c, ESCALA_TEXTOS, "ui_tooltip_scale", ESCALA_VALORES)

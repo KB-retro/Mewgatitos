@@ -9,8 +9,8 @@ android {
         applicationId = "ch.plum.mewgenics"
         minSdk = 29
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.4.0"
+        versionCode = 7
+        versionName = "0.5.0"
         ndk { abiFilters += "arm64-v8a" }
     }
     // libmain.so (runtime + lifted game code) and libSDL3.so are prebuilt with the NDK from the

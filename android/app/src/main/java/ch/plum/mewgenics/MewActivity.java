@@ -1,5 +1,6 @@
 package ch.plum.mewgenics;
 
+import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -55,6 +56,7 @@ public class MewActivity extends SDLActivity {
     static native void nativeSetFpsLimit(int fps);
     static native long nativeFrames();
     static native String nativePopAchievement();
+    static native void nativeArmRightClick();
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Surface frameRateSurface;
@@ -70,6 +72,9 @@ public class MewActivity extends SDLActivity {
         // ---- options for the runtime (read by the game thread, which starts later)
         int fps = Opciones.FPS_VALORES[Opciones.clamp(Opciones.get(this, Opciones.FPS), Opciones.FPS_VALORES.length)];
         nativeSetenv("W64_SETTINGS", Opciones.ajustesJuego(this));
+        nativeSetenv("W64_TOUCH_ZOOM", Opciones.flag(this, Opciones.GESTO_ZOOM) ? "1" : "0");
+        nativeSetenv("W64_TOUCH_PAN", Opciones.flag(this, Opciones.GESTO_CAMARA) ? "1" : "0");
+        nativeSetenv("W64_FPS_IDLE", Integer.toString(Opciones.AHORRO_FPS[Opciones.clamp(Opciones.get(this, Opciones.AHORRO), Opciones.AHORRO_FPS.length)]));
         nativeSetenv("W64_NOLETTERBOX", Opciones.flagDef(this, Opciones.SIN_FRANJAS, true) ? "1" : "0");
         int idioma = Opciones.idiomaEfectivo(this);
         if (idioma >= 0) nativeSetenv("W64_STEAM_LANG", Opciones.IDIOMA_STEAM[idioma]);
@@ -175,6 +180,63 @@ public class MewActivity extends SDLActivity {
         lpb.addRule(RelativeLayout.CENTER_HORIZONTAL);
         lpb.topMargin = dp(12);
         if (mLayout != null) mLayout.addView(banner, lpb);
+
+        if (Opciones.flag(this, Opciones.BOTONES)) crearBotones();
+    }
+
+    // ---------------------------------------------------------------- on-screen buttons
+    private TextView botonDerecho;
+    private TextView boton(String t) {
+        TextView b = new TextView(this);
+        b.setText(t);
+        b.setGravity(Gravity.CENTER);
+        b.setTextColor(TEXTO);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setBackground(fondo(Color.argb(150, 20, 14, 18), 26));
+        b.setPadding(dp(8), dp(6), dp(8), dp(6));
+        return b;
+    }
+    private void tecla(int keycode, boolean down) {
+        try { if (down) SDLActivity.onNativeKeyDown(keycode); else SDLActivity.onNativeKeyUp(keycode); }
+        catch (UnsatisfiedLinkError e) { Log.w("Mewgenics", "key: " + e); }
+    }
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private void crearBotones() {
+        if (mLayout == null) return;
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        botonDerecho = boton("🖱\nDerecho");
+        botonDerecho.setOnClickListener(v -> {
+            try { nativeArmRightClick(); } catch (UnsatisfiedLinkError ignored) { }
+            botonDerecho.setBackground(fondo(Color.argb(220, 255, 160, 60), 26));
+            ui.postDelayed(() -> botonDerecho.setBackground(fondo(Color.argb(150, 20, 14, 18), 26)), 2500);
+            Logros.vibrar(this, Opciones.vibracion(this), 15);
+        });
+        TextView tactica = boton("👁\nTáctica");
+        tactica.setOnTouchListener((v, ev) -> {                  // vista táctica mientras se mantiene (Ctrl izq.)
+            int a = ev.getActionMasked();
+            if (a == android.view.MotionEvent.ACTION_DOWN) { tecla(KeyEvent.KEYCODE_CTRL_LEFT, true); v.setAlpha(0.6f); }
+            else if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) { tecla(KeyEvent.KEYCODE_CTRL_LEFT, false); v.setAlpha(1f); }
+            return true;
+        });
+        TextView fin = boton("⏭\nFin turno");
+        fin.setOnClickListener(v -> {
+            tecla(KeyEvent.KEYCODE_F8, true);
+            ui.postDelayed(() -> tecla(KeyEvent.KEYCODE_F8, false), 90);
+            Logros.vibrar(this, Opciones.vibracion(this), 20);
+        });
+        for (TextView b : new TextView[] { botonDerecho, tactica, fin }) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(62), dp(56));
+            lp.topMargin = dp(8);
+            col.addView(b, lp);
+        }
+        col.setAlpha(0.9f);
+        RelativeLayout.LayoutParams lpc = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpc.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+        lpc.addRule(RelativeLayout.CENTER_VERTICAL);
+        lpc.rightMargin = dp(6);
+        mLayout.addView(col, lpc);
     }
 
     // ---------------------------------------------------------------- achievements: banner
@@ -260,7 +322,11 @@ public class MewActivity extends SDLActivity {
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         // a controller's Back/Select button belongs to the game (it has its own bindings)
-        boolean mando = (event.getSource() & (android.view.InputDevice.SOURCE_GAMEPAD | android.view.InputDevice.SOURCE_JOYSTICK)) != 0;
+        // (SOURCE_GAMEPAD shares its low "button" bit with SOURCE_KEYBOARD - the phone's Back key - so
+        // compare the whole class, not any bit)
+        int src = event.getSource();
+        boolean mando = (src & android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD
+                || (src & android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK;
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && !mando && (menu != null && menu.getVisibility() == View.VISIBLE || menuRapido())) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) alternarMenu();
             return true;
@@ -285,7 +351,15 @@ public class MewActivity extends SDLActivity {
         if (menu == null) return;
         boolean ver = menu.getVisibility() != View.VISIBLE;
         menu.setVisibility(ver ? View.VISIBLE : View.GONE);
-        if (ver) menu.bringToFront();
+        if (ver) {
+            menu.bringToFront();
+            menu.setAlpha(0f);
+            menu.animate().alpha(1f).setDuration(160).start();
+            if (menuPanel != null) {
+                menuPanel.setScaleX(0.92f); menuPanel.setScaleY(0.92f);
+                menuPanel.animate().scaleX(1f).scaleY(1f).setDuration(200).setInterpolator(new android.view.animation.OvershootInterpolator(1.4f)).start();
+            }
+        }
     }
 
     private static final int TEXTO = Color.rgb(236, 232, 242), ACENTO = Color.rgb(255, 196, 92),
@@ -338,45 +412,85 @@ public class MewActivity extends SDLActivity {
         return v;
     }
 
+    private static final int COPIA = 41;
+
+    private Button accion(LinearLayout col, String t, boolean principal, View.OnClickListener l) {
+        Button b = boton(t, principal);
+        b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        b.setPadding(dp(16), dp(12), dp(16), dp(12));
+        b.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(8);
+        col.addView(b, lp);
+        return b;
+    }
+
     private void construirMenu() {
         if (mLayout == null) return;
         menu = new FrameLayout(this);
-        menu.setBackgroundColor(Color.argb(150, 0, 0, 0));
+        menu.setBackgroundColor(Color.argb(160, 0, 0, 0));
         menu.setClickable(true);                                // the game gets no touches while it is open
         menu.setOnClickListener(v -> alternarMenu());           // tap outside the panel: close
 
         LinearLayout p = new LinearLayout(this);
         p.setOrientation(LinearLayout.VERTICAL);
-        p.setBackground(fondo(Color.argb(245, 26, 20, 34), 18));
-        p.setPadding(dp(20), dp(16), dp(20), dp(18));
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[] { Color.argb(248, 44, 32, 30), Color.argb(248, 22, 16, 20) });
+        g.setCornerRadius(dp(20));
+        g.setStroke(dp(2), Color.argb(160, 255, 170, 80));
+        p.setBackground(g);
+        p.setPadding(dp(20), dp(14), dp(20), dp(16));
         p.setClickable(true);                                   // taps on the panel do not close it
 
         TextView t = new TextView(this);
-        t.setText("Menú rápido");
+        t.setText("🐾  Menú rápido");
         t.setTextColor(ACENTO);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
         t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setPadding(0, 0, 0, dp(10));
         p.addView(t);
 
-        LinearLayout fila = new LinearLayout(this);
-        fila.setPadding(0, dp(12), 0, 0);
-        Button seguir = boton("▶  Continuar", true);
-        seguir.setOnClickListener(v -> alternarMenu());
-        Button pausa = boton("Menú del juego", false);
-        pausa.setOnClickListener(v -> { alternarMenu(); enviarEscape(); });
-        fila.addView(seguir, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        LinearLayout.LayoutParams lpp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lpp.leftMargin = dp(10);
-        fila.addView(pausa, lpp);
-        p.addView(fila);
+        LinearLayout cols = new LinearLayout(this);
+        cols.setOrientation(LinearLayout.HORIZONTAL);
+        p.addView(cols);
 
-        p.addView(etiqueta("Filtro de imagen"));
-        p.addView(lista(Opciones.FILTRO_NOMBRES, Opciones.clamp(Opciones.get(this, Opciones.FILTRO), Opciones.FILTRO_NOMBRES.length), pos -> {
+        // ---- left: actions
+        LinearLayout izq = new LinearLayout(this);
+        izq.setOrientation(LinearLayout.VERTICAL);
+        accion(izq, "▶   Continuar", true, v -> alternarMenu());
+        accion(izq, "⏸   Menú del juego (guardar y salir)", false, v -> { alternarMenu(); enviarEscape(); });
+        accion(izq, "💾   Copia de seguridad de partidas", false, v -> {
+            Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("application/zip");
+            i.putExtra(Intent.EXTRA_TITLE, Copias.nombreSugerido());
+            startActivityForResult(i, COPIA);
+        });
+        Button verLogros = accion(izq, "🏆   Logros", false, null);
+        listaLogros = new LinearLayout(this);
+        listaLogros.setOrientation(LinearLayout.VERTICAL);
+        listaLogros.setVisibility(View.GONE);
+        izq.addView(listaLogros);
+        verLogros.setOnClickListener(v -> {
+            boolean ver = listaLogros.getVisibility() != View.VISIBLE;
+            if (ver) Logros.rellenar(this, listaLogros, TEXTO, TENUE, ACENTO);
+            listaLogros.setVisibility(ver ? View.VISIBLE : View.GONE);
+        });
+        TextView ayuda = etiqueta("Gestos: pellizcar = zoom · dos dedos = cámara · toque con dos dedos = clic derecho.");
+        izq.addView(ayuda);
+        cols.addView(izq, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        // ---- right: live settings
+        LinearLayout der = new LinearLayout(this);
+        der.setOrientation(LinearLayout.VERTICAL);
+        der.setPadding(dp(18), 0, 0, 0);
+        der.addView(etiqueta("Filtro de imagen"));
+        der.addView(lista(Opciones.FILTRO_NOMBRES, Opciones.clamp(Opciones.get(this, Opciones.FILTRO), Opciones.FILTRO_NOMBRES.length), pos -> {
             Opciones.prefs(this).edit().putInt(Opciones.FILTRO, pos).apply();
             aplicarEnVivo();
         }));
         TextView lf = etiqueta("");
-        p.addView(lf);
+        der.addView(lf);
         SeekBar sb = new SeekBar(this);
         sb.setMax(100);
         sb.setProgress(Opciones.get(this, Opciones.FILTRO_FUERZA));
@@ -391,58 +505,57 @@ public class MewActivity extends SDLActivity {
             @Override public void onStartTrackingTouch(SeekBar s) {}
             @Override public void onStopTrackingTouch(SeekBar s) {}
         });
-        p.addView(sb);
-
-        p.addView(etiqueta("Límite de FPS"));
-        p.addView(lista(Opciones.FPS_NOMBRES, Opciones.clamp(Opciones.get(this, Opciones.FPS), Opciones.FPS_NOMBRES.length), pos -> {
+        der.addView(sb);
+        der.addView(etiqueta("Límite de FPS"));
+        der.addView(lista(Opciones.FPS_NOMBRES, Opciones.clamp(Opciones.get(this, Opciones.FPS), Opciones.FPS_NOMBRES.length), pos -> {
             Opciones.prefs(this).edit().putInt(Opciones.FPS, pos).apply();
             aplicarEnVivo();
         }));
-
-        CheckBox cb = new CheckBox(this);
-        cb.setText("Mostrar contador de FPS");
-        cb.setTextColor(TEXTO);
-        cb.setButtonTintList(ColorStateList.valueOf(ACENTO));
-        cb.setPadding(dp(4), dp(10), 0, 0);
-        cb.setChecked(Opciones.flag(this, Opciones.CONTADOR_FPS));
-        cb.setOnCheckedChangeListener((v, on) -> { Opciones.prefs(this).edit().putBoolean(Opciones.CONTADOR_FPS, on).apply(); mostrarFps(on); });
-        p.addView(cb);
-
-        p.addView(etiqueta("Vibración"));
-        p.addView(lista(Opciones.VIB_NOMBRES, Opciones.vibracion(this), pos -> {
+        der.addView(etiqueta("Vibración"));
+        der.addView(lista(Opciones.VIB_NOMBRES, Opciones.vibracion(this), pos -> {
             Opciones.prefs(this).edit().putInt(Opciones.VIB_NIVEL, pos).apply();
             Logros.vibrar(this, pos, 40);
         }));
-
-        Button verLogros = boton("🏆  Logros", false);
-        LinearLayout.LayoutParams lpl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpl.topMargin = dp(14);
-        p.addView(verLogros, lpl);
-        listaLogros = new LinearLayout(this);
-        listaLogros.setOrientation(LinearLayout.VERTICAL);
-        listaLogros.setPadding(0, dp(10), 0, 0);
-        listaLogros.setVisibility(View.GONE);
-        p.addView(listaLogros);
-        verLogros.setOnClickListener(v -> {
-            boolean ver = listaLogros.getVisibility() != View.VISIBLE;
-            if (ver) Logros.rellenar(this, listaLogros, TEXTO, TENUE, ACENTO);
-            listaLogros.setVisibility(ver ? View.VISIBLE : View.GONE);
-        });
+        CheckBox cb = new CheckBox(this);
+        cb.setText("Contador de FPS");
+        cb.setTextColor(TEXTO);
+        cb.setButtonTintList(ColorStateList.valueOf(ACENTO));
+        cb.setPadding(dp(4), dp(8), 0, 0);
+        cb.setChecked(Opciones.flag(this, Opciones.CONTADOR_FPS));
+        cb.setOnCheckedChangeListener((v, on) -> { Opciones.prefs(this).edit().putBoolean(Opciones.CONTADOR_FPS, on).apply(); mostrarFps(on); });
+        der.addView(cb);
+        cols.addView(der, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView nota = new TextView(this);
-        nota.setText("Los cambios se aplican al momento y se guardan. Resolución, proporción, calidad y mando se cambian en el lanzador.");
+        nota.setText("Los cambios se aplican al momento. Resolución, proporción, calidad, gestos y mando se cambian en el lanzador.");
         nota.setTextColor(TENUE);
-        nota.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        nota.setPadding(0, dp(10), 0, 0);
+        nota.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        nota.setPadding(0, dp(8), 0, 0);
         p.addView(nota);
 
         ScrollView sv = new ScrollView(this);
         sv.addView(p);
-        int ancho = Math.min(dp(460), (int) (getResources().getDisplayMetrics().widthPixels * 0.8f));
+        int ancho = Math.min(dp(760), (int) (getResources().getDisplayMetrics().widthPixels * 0.9f));
         FrameLayout.LayoutParams lpm = new FrameLayout.LayoutParams(ancho, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-        lpm.topMargin = dp(16); lpm.bottomMargin = dp(16);
+        lpm.topMargin = dp(12); lpm.bottomMargin = dp(12);
         menu.addView(sv, lpm);
+        menuPanel = sv;
         menu.setVisibility(View.GONE);
         mLayout.addView(menu, new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private View menuPanel;
+
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != COPIA || res != RESULT_OK || data == null || data.getData() == null) return;
+        android.net.Uri u = data.getData();
+        new Thread(() -> {
+            String m;
+            try { m = "✔ Copia guardada (" + Copias.exportar(this, Launcher.userDir(this), u) + " archivos)"; }
+            catch (Exception e) { m = "✖ No se pudo guardar la copia: " + e.getMessage(); }
+            String mm = m;
+            ui.post(() -> android.widget.Toast.makeText(this, mm, android.widget.Toast.LENGTH_LONG).show());
+        }, "copia").start();
     }
 }

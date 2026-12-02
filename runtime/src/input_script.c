@@ -10,16 +10,19 @@
 #include <sys/system_properties.h>
 #endif
 
-typedef struct { double t; int kind; char key[32]; float x, y; int done; } ev_t;
+typedef struct { double t; int kind; char key[32]; float x, y, dy; int done; } ev_t;
 static ev_t g_ev[256];
 static int g_nev = -1;
 
 /* 1 key, 2 click, 3 move, 4 rclick, 5 tap, 6 tap2 (two-finger tap); held/drag primitives:
- * 7 down / 8 up (mouse left), 9 tdown / 10 tmove / 11 tup (one finger, as Android delivers it) */
+ * 7 down / 8 up (mouse left), 9 tdown / 10 tmove / 11 tup (one finger, as Android delivers it),
+ * 12 wheel (x y = position, the 3rd value / key text after ':' = wheel steps), 13 mdown / 14 mup
+ * (middle button), 15 rdown / 16 rup (right button), 17 kdown / 18 kup (hold a key) */
 static int kind_of(const char *k)
 {
     static const char *names[] = { "", "key", "click", "move", "rclick", "tap", "tap2",
-                                   "down", "up", "tdown", "tmove", "tup" };
+                                   "down", "up", "tdown", "tmove", "tup",
+                                   "wheel", "mdown", "mup", "rdown", "rup", "kdown", "kup", "rstick", "pinch" };
     for (int i = 1; i < (int)(sizeof names / sizeof names[0]); i++)
         if (!strcmp(k, names[i])) return i;
     return 0;
@@ -37,7 +40,8 @@ static void parse(void)
         memset(e, 0, sizeof *e);
         if (sscanf(t, "%lf:%15[^:]:%31[^,]", &e->t, kind, e->key) < 2) continue;
         if (!(e->kind = kind_of(kind))) continue;
-        if (e->kind != 1) sscanf(e->key, "%f:%f", &e->x, &e->y);
+        e->dy = 1.0f;
+        if (e->kind != 1) sscanf(e->key, "%f:%f:%f", &e->x, &e->y, &e->dy);
         g_nev++;
     }
     free(d);
@@ -178,9 +182,12 @@ static void poll_inject(double secs)
         memset(e, 0, sizeof *e);
         if (sscanf(line, "%15s %31s %31s", kind, a, b) < 2) continue;
         e->t = secs + 0.05;
+        char c3[32] = { 0 };
+        sscanf(line, "%*s %*s %*s %31s", c3);
         if (!strcmp(kind, "key")) { e->kind = 1; snprintf(e->key, sizeof e->key, "%s", a); }
+        else if (!strcmp(kind, "kdown") || !strcmp(kind, "kup")) { e->kind = kind_of(kind); snprintf(e->key, sizeof e->key, "%s", a); }
         else {
-            e->x = (float)atof(a); e->y = (float)atof(b);
+            e->x = (float)atof(a); e->y = (float)atof(b); e->dy = c3[0] ? (float)atof(c3) : 1.0f;
             snprintf(e->key, sizeof e->key, "%s:%s", a, b);
             if ((e->kind = kind_of(kind)) <= 1) continue;
         }
@@ -203,6 +210,37 @@ void w64_input_tick(SDL_Window *w, uint64_t frame, double secs)
             if (e->kind == 7 || e->kind == 8) push_mouse(w, e->x, e->y, SDL_BUTTON_LEFT, e->kind == 7);
             else if (e->kind == 9) { push_finger(w, 1, e->x, e->y, 1); push_touch_mouse(w, e->x, e->y, 1); }
             else if (e->kind == 10) push_touch_motion(w, 1, e->x, e->y);
+            else if (e->kind == 12) {
+                SDL_Event we;
+                memset(&we, 0, sizeof we);
+                push_mouse(w, e->x, e->y, 0, 0);
+                we.type = SDL_EVENT_MOUSE_WHEEL;
+                we.wheel.timestamp = SDL_GetTicksNS();
+                we.wheel.windowID = SDL_GetWindowID(w);
+                we.wheel.y = e->dy; we.wheel.integer_y = (Sint32)e->dy;
+                we.wheel.mouse_x = e->x; we.wheel.mouse_y = e->y;
+                SDL_PushEvent(&we);
+            }
+            else if (e->kind == 13 || e->kind == 14) push_mouse(w, e->x, e->y, SDL_BUTTON_MIDDLE, e->kind == 13);
+            else if (e->kind == 15 || e->kind == 16) push_mouse(w, e->x, e->y, SDL_BUTTON_RIGHT, e->kind == 15);
+            else if (e->kind == 17 || e->kind == 18) push_key(w, e->key, e->kind == 17);
+            else if (e->kind == 19) { void w64_vpad_stick(float, float); w64_vpad_stick(e->x, e->y); }
+            else if (e->kind == 20) {                 /* pinch x y spread: two fingers from 40 px apart to spread */
+                int ww = 1, wh = 1; SDL_GetWindowSize(w, &ww, &wh);
+                SDL_Event f; memset(&f, 0, sizeof f);
+                f.tfinger.touchID = 1; f.tfinger.windowID = SDL_GetWindowID(w);
+                for (int st = 0; st <= 11; st++) {
+                    float half = 20.0f + (e->dy - 40.0f) * 0.5f * (float)(st < 1 ? 0 : st > 10 ? 10 : st) / 10.0f;
+                    for (int id = 1; id <= 2; id++) {
+                        f.type = st == 0 ? SDL_EVENT_FINGER_DOWN : st == 11 ? SDL_EVENT_FINGER_UP : SDL_EVENT_FINGER_MOTION;
+                        f.tfinger.fingerID = (SDL_FingerID)id;
+                        f.tfinger.x = (e->x + (id == 1 ? -half : half)) / (float)ww; f.tfinger.y = e->y / (float)wh;
+                        f.tfinger.timestamp = SDL_GetTicksNS();
+                        SDL_PushEvent(&f);
+                        if (id == 1 && (st == 0 || st == 11)) push_touch_mouse(w, e->x - half, e->y, st == 0);
+                    }
+                }
+            }
             else { push_finger(w, 1, e->x, e->y, 0); push_touch_mouse(w, e->x, e->y, 0); }
             e->done = 2;
             continue;
