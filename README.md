@@ -62,9 +62,9 @@ Historial completo: [CHANGELOG.md](CHANGELOG.md).
 - **Gestos**: pellizcar = zoom, arrastrar con dos dedos = mover la cámara, tocar con dos dedos = clic derecho.
 - **Botones en pantalla** opcionales: clic derecho en el siguiente toque, vista táctica y terminar turno.
 - **Logros**: no hay Steam en Android, así que se guardan en el teléfono (con aviso y vibración al
-  desbloquear uno). No aparecen en tu cuenta de Steam. La lista completa (título, descripción y % de
-  jugadores) va dentro del APK: la compilación la lee una vez de las páginas públicas de Steam
-  (`tools/fetch_achievements.py`); la app no se conecta a Internet. Las copias de seguridad incluyen el
+  desbloquear uno). No aparecen en tu cuenta de Steam. La lista completa (281 logros, con nombre y
+  descripción en español, % de jugadores y los ocultos sin revelar) va dentro del APK: la compilación la lee una
+  vez de la Web API pública de Steam (`tools/fetch_achievements.py`); la app no se conecta a Internet. Las copias de seguridad incluyen el
   progreso de los logros.
 - **Mando**: el menú rápido se maneja con cruceta/stick, A y B; Atrás o Home del mando lo abren (consolas
   como el Odin 2 Portal).

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.4 (Mewgatitos)
+- Logros: la lista completa (281) sale de la Web API pública de Steam (IPlayerService/GetGameAchievements):
+  nombre interno exacto, nombre y descripción en español, % de jugadores y si es oculto. Los ocultos se ven
+  como «Logro oculto» hasta desbloquearlos. La página de la comunidad cambió de formato y ya no traía la lista.
+- Actions: un push nuevo cancela la compilación anterior.
+
 ## 0.6.3 (Mewgatitos)
 - Arreglado: al pulsar Jugar la app se cerraba (la pantalla completa se aplicaba antes de que SDL preparase
   su ventana; ahora justo después).

@@ -12,8 +12,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Lista completa de logros, metida en el APK al compilarlo (tools/fetch_achievements.py lee una vez las
- * páginas públicas de Steam). La app no se conecta a nada: solo lee assets/logros_steam.json. El texto es
+ * Lista completa de logros, metida en el APK al compilarlo (tools/fetch_achievements.py lee una vez la
+ * Web API pública de Steam: nombre interno, nombre y descripción, % de jugadores, si es oculto). La app no se conecta a nada: solo lee assets/logros_steam.json. El texto es
  * del juego, por eso nunca se guarda en el repositorio.
  */
 final class LogrosSteam {
@@ -22,6 +22,7 @@ final class LogrosSteam {
     static final class Info {
         String api = "", titulo = "", desc = "", icono = "";
         double pct;
+        boolean oculto;
     }
 
     private static List<Info> cache;
@@ -38,7 +39,7 @@ final class LogrosSteam {
                 JSONObject o = arr.getJSONObject(k);
                 Info i = new Info();
                 i.api = o.optString("api"); i.titulo = o.optString("titulo"); i.desc = o.optString("desc");
-                i.icono = o.optString("icono"); i.pct = o.optDouble("pct", 0);
+                i.icono = o.optString("icono"); i.pct = o.optDouble("pct", 0); i.oculto = o.optBoolean("oculto", false);
                 r.add(i);
             }
         } catch (Exception ignored) { }      // APK built without the list

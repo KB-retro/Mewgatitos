@@ -101,8 +101,11 @@ final class Logros {
         for (LogrosSteam.Info i : orden) {
             Logro l = porApi.get(i.api);
             String pct = String.format(Locale.getDefault(), "%.1f %% de jugadores", i.pct);
-            String sub = i.desc + "\n" + pct + (l != null && l.hora > 0 ? " · conseguido el " + df.format(new Date(l.hora * 1000)) : "");
-            fila(a, dest, (l != null ? "🏆  " : "🔒  ") + i.titulo, sub, l != null ? texto : tenue, tenue, d);
+            boolean secreto = i.oculto && l == null;              // hidden until unlocked, like on Steam
+            String titulo = secreto ? "Logro oculto" : i.titulo;
+            String desc = secreto ? "Se revela al desbloquearlo" : i.desc;
+            String sub = desc + "\n" + pct + (l != null && l.hora > 0 ? " · conseguido el " + df.format(new Date(l.hora * 1000)) : "");
+            fila(a, dest, (l != null ? "🏆  " : "🔒  ") + titulo, sub, l != null ? texto : tenue, tenue, d);
         }
     }
 
