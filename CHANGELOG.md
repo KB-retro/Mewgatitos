@@ -15,6 +15,7 @@
   el lanzador A pulsa y B vuelve.
 - Botones para restablecer: «↺ Restablecer» en el menú rápido (filtro, intensidad, FPS, vibración y
   contador) y «Restablecer esta sección» en cada sección de opciones del lanzador.
+- Selección con mando: sin el recuadro blanquecino de Android, solo el halo naranja.
 
 
 ## 0.6.0 (Mewgatitos)

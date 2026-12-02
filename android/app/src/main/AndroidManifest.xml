@@ -15,7 +15,7 @@
         android:largeHeap="true"
         android:allowNativeHeapPointerTagging="false"
         android:hardwareAccelerated="true"
-        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+        android:theme="@style/Lanzador">
         <activity
             android:name=".Launcher"
             android:exported="true"

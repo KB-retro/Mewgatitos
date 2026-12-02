@@ -32,13 +32,14 @@ final class UiMando {
     static void foco(View v, float radio) {
         Context c = v.getContext();
         v.setFocusable(true);
+        // no Android default highlight (the whitish square): only our halo
+        if (android.os.Build.VERSION.SDK_INT >= 26) v.setDefaultFocusHighlightEnabled(false);
         GradientDrawable halo = new GradientDrawable();
         halo.setCornerRadius(dp(c, radio + 2));
         halo.setStroke(dp(c, 5), Color.argb(90, 255, 170, 60));
         GradientDrawable borde = new GradientDrawable();
         borde.setCornerRadius(dp(c, radio));
         borde.setStroke(dp(c, 2.5f), ACENTO);
-        borde.setColor(Color.argb(28, 255, 210, 140));
         LayerDrawable marco = new LayerDrawable(new android.graphics.drawable.Drawable[] { halo, borde });
         int in = dp(c, 3);
         marco.setLayerInset(1, in, in, in, in);
