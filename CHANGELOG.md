@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.6
+- Pixel (Tensor, ANGLE sobre PowerVR): la pantalla parpadeaba con grano verde y rosa, fallo del búfer de la
+  ventana y no del dibujo del juego. La superficie declara ahora formato RGBA_8888 explícito (en todos los
+  dispositivos) y en los Tensor la imagen se genera siempre al tamaño de la pantalla (sin búfer reducido
+  que escale el compositor).
+
 ## 0.7.5
 - Diagnóstico: en ANGLE leer la superficie de la ventana devuelve basura (las capturas de la 0.7.4 salían
   igual en todas las pantallas). Además de esa captura se guarda `diag_N_juego`: la imagen del juego en el

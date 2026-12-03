@@ -121,6 +121,10 @@ public class MewActivity extends SDLActivity {
         boolean estirar = aspect > 0 && Opciones.get(this, Opciones.AJUSTE) == 1;
         int res = Opciones.RES_VALORES[Opciones.clamp(Opciones.get(this, Opciones.RES), Opciones.RES_VALORES.length)];
         int rw = vw, rh = vh;                                   // render buffer size
+        // Pixel (Tensor, ANGLE on PowerVR): a buffer smaller than the view showed flickering green/pink
+        // garbage, so the surface keeps the screen's size there whatever the option says
+        boolean tensor = Build.VERSION.SDK_INT >= 31 && "Google".equalsIgnoreCase(Build.SOC_MANUFACTURER);
+        if (tensor) { res = -1; Log.i("Mewgenics", "Tensor SoC: render at the screen size"); }
         if (res == 0) {
             if (vw > RENDER_MAX) { rw = RENDER_MAX; rh = even((float) vh * RENDER_MAX / vw); }
         } else if (res > 0 && res < vh) {
@@ -135,6 +139,9 @@ public class MewActivity extends SDLActivity {
         nativeSetenv("W64_TOUCH_SLOP_PX", String.format(Locale.ROOT, "%.1f", zona * pxPerMm));
         nativeSetenv("W64_TOUCH_SNAP_PX", String.format(Locale.ROOT, "%.1f", asis * pxPerMm));
 
+        // an explicit 8-bit RGBA buffer: SDL leaves the surface format to the driver, and ANGLE on
+        // PowerVR showed colour garbage
+        mSurface.getHolder().setFormat(android.graphics.PixelFormat.RGBA_8888);
         if (vw == sw && vh == sh && rw == sw && rh == sh) {
             Log.i("Mewgenics", "render surface = display " + sw + "x" + sh);
         } else {
