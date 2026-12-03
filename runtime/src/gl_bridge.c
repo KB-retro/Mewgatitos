@@ -170,6 +170,7 @@ uint64_t w64_frame_count(void) { return g_frames; }
 void w64_gl_frame_check(void);
 
 static void capture_scaled(SDL_Window *w, const char *path, int sc);
+static uint32_t g_capture_fb;          /* framebuffer capture_scaled() reads (0 = window) */
 static void capture(SDL_Window *w, const char *path) { capture_scaled(w, path, 1); }
 static void capture_scaled(SDL_Window *w, const char *path, int sc)
 {
@@ -187,7 +188,7 @@ static void capture_scaled(SDL_Window *w, const char *path, int sc)
     static PFN_bb bb;
     if (!bb) bb = (PFN_bb)gl_host_proc("glBindBuffer");
     if (pack) bb(0x88EB /* PIXEL_PACK_BUFFER */, 0);
-    bf(0x8CA8 /* GL_READ_FRAMEBUFFER */, 0);
+    bf(0x8CA8 /* GL_READ_FRAMEBUFFER */, g_capture_fb);
     uint8_t *px = malloc((size_t)pw * ph * 4);
     rp(0, 0, pw, ph, 0x1908 /* GL_RGBA */, 0x1401, px);
     bf(0x8CA8, (uint32_t)fbo);
@@ -279,6 +280,16 @@ static void SDL_GL_SwapWindow_(CPU *c)
         snprintf(p, sizeof p, "%s/diag_%llu.ppm", w64_userdir, (unsigned long long)g_frames);
         capture_scaled(w, p, 3);
         w64_log("[diag] screenshot %s", p);
+        /* the game's frame before it is painted to the window (read-back of the window surface is
+         * not reliable on ANGLE) */
+        int w64_postfx_fbo(void);
+        if (w64_postfx_fbo()) {
+            g_capture_fb = (uint32_t)w64_postfx_fbo();
+            snprintf(p, sizeof p, "%s/diag_%llu_juego.ppm", w64_userdir, (unsigned long long)g_frames);
+            capture_scaled(w, p, 3);
+            g_capture_fb = 0;
+            w64_log("[diag] screenshot %s", p);
+        }
     }
     const char *dir = getenv("W64_SHOT_DIR");
     if (dir) {

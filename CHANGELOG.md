@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.5
+- Diagnóstico: en ANGLE leer la superficie de la ventana devuelve basura (las capturas de la 0.7.4 salían
+  igual en todas las pantallas). Además de esa captura se guarda `diag_N_juego`: la imagen del juego en el
+  framebuffer propio justo antes de pintarla en la ventana.
+
 ## 0.7.4
 - Pixel 10/11 (ANGLE sobre PowerVR): el diagnóstico de la 0.7.3 mostró que el atlas de sprites llega bien a
   la GPU y que lo que se estropea es la imagen final (a un cuarto de tamaño, repetida, con bloques y rayas).
