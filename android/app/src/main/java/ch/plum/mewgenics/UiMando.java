@@ -28,9 +28,36 @@ final class UiMando {
     /** Element marked by an explicit selection (quick menu), independent of Android's focus. */
     static View marcado;
     static void marcar(View v) {
-        if (marcado != null && marcado != v) { if (editando == marcado) editando = null; marcado.setForeground(null); }
+        if (marcado != null && marcado != v) {
+            if (editando == marcado) editando = null;
+            marcado.setForeground(null);
+            quitarRealce(marcado);
+        }
         marcado = v;
-        if (v != null) v.setForeground(editando == v ? MARCO_EDICION.get(v) : MARCO.get(v));
+        if (v != null) {
+            v.setForeground(editando == v ? MARCO_EDICION.get(v) : MARCO.get(v));
+            realzar(v);
+        }
+    }
+
+    /* Buttons: the selection also changes their own background (lighter, gold border) - on some devices
+     * (Odin 2, quick menu) the foreground frame of a Button did not show. */
+    private static final java.util.WeakHashMap<View, android.graphics.drawable.Drawable> FONDO_ORIGINAL = new java.util.WeakHashMap<>();
+    private static void realzar(View v) {
+        if (!(v instanceof android.widget.Button) || FONDO_ORIGINAL.containsKey(v)) return;
+        FONDO_ORIGINAL.put(v, v.getBackground());
+        Context c = v.getContext();
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(c, 12));
+        g.setColor(Color.rgb(110, 84, 58));
+        g.setStroke(dp(c, 3), ACENTO);
+        v.setBackground(g);
+        v.animate().scaleX(1.05f).scaleY(1.05f).setDuration(90).start();
+    }
+    private static void quitarRealce(View v) {
+        if (!FONDO_ORIGINAL.containsKey(v)) return;
+        v.setBackground(FONDO_ORIGINAL.remove(v));
+        v.animate().scaleX(1f).scaleY(1f).setDuration(90).start();
     }
 
     static boolean esSelector(View v) { return v != null && v.getTag() instanceof java.util.function.IntConsumer; }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.3
+- Menú rápido con mando: el botón seleccionado de la fila de acciones se resalta con su propio fondo
+  (más claro, borde dorado y algo más grande); el marco por encima no se veía en esos botones.
+- Diagnóstico de gráficos para Mali y ANGLE: a los 10, 40 y 100 s de juego el runtime anota el estado del
+  atlas de sprites (niveles, filtros y si sus capas tienen contenido) y guarda una captura pequeña, que
+  «Guardar registro técnico» incluye. Se registran también las primeras subidas de texturas DXT.
+
 ## 0.7.2
 - Gráficos en Mali (Dimensity) y en ANGLE/PowerVR (Pixel): el juego deja sus texturas 2D, de array y de búfer
   en la misma unidad (0) sin asignar unidades a los samplers. Adreno, Mesa y los drivers de PC eligen la

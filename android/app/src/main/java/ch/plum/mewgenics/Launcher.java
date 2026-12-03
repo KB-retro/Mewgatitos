@@ -669,6 +669,8 @@ public class Launcher extends Activity {
                 for (File f : logs) volcar(o, f, 300000);
                 volcar(o, new File(u, "fallo.txt"), 20000);
                 volcar(o, new File(u, "mando.log"), 40000);
+                File[] diag = u.listFiles((d, n) -> n.startsWith("diag_") && n.endsWith(".ppm"));
+                if (diag != null) for (File f : diag) capturaBase64(o, f);
                 msg = "✔ Registro guardado.";
             } catch (Exception e) {
                 msg = "✖ No se pudo guardar el registro: " + e.getMessage();
@@ -676,6 +678,33 @@ public class Launcher extends Activity {
             String m = msg;
             ui.post(() -> Toast.makeText(this, m, Toast.LENGTH_LONG).show());
         }, "registro").start();
+    }
+
+    /** A diagnostic screenshot of the runtime (binary PPM) as a base64 PNG between markers. */
+    private static void capturaBase64(java.io.OutputStream o, File f) {
+        try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.BufferedInputStream(new java.io.FileInputStream(f)))) {
+            String[] cab = new String[4];
+            int k = 0;
+            StringBuilder t = new StringBuilder();
+            while (k < 4) {
+                int c = in.read();
+                if (c < 0) return;
+                if (Character.isWhitespace(c)) { if (t.length() > 0) { cab[k++] = t.toString(); t.setLength(0); } }
+                else t.append((char) c);
+            }
+            int w = Integer.parseInt(cab[1]), h = Integer.parseInt(cab[2]);
+            byte[] rgb = new byte[w * h * 3];
+            in.readFully(rgb);
+            int[] px = new int[w * h];
+            for (int i = 0; i < px.length; i++)
+                px[i] = 0xFF000000 | ((rgb[i * 3] & 0xFF) << 16) | ((rgb[i * 3 + 1] & 0xFF) << 8) | (rgb[i * 3 + 2] & 0xFF);
+            android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(px, w, h, android.graphics.Bitmap.Config.ARGB_8888);
+            java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
+            b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, png);
+            o.write(("\n===== " + f.getName() + " (png base64) =====\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            o.write(android.util.Base64.encode(png.toByteArray(), android.util.Base64.DEFAULT));
+            o.write("===== fin =====\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception ignored) { }
     }
 
     private static void buscar(File d, String nombre, java.util.List<File> out, int prof) {

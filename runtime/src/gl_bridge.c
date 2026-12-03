@@ -169,7 +169,9 @@ static uint64_t g_frames, g_last_shot_ns, g_t0;
 uint64_t w64_frame_count(void) { return g_frames; }
 void w64_gl_frame_check(void);
 
-static void capture(SDL_Window *w, const char *path)
+static void capture_scaled(SDL_Window *w, const char *path, int sc);
+static void capture(SDL_Window *w, const char *path) { capture_scaled(w, path, 1); }
+static void capture_scaled(SDL_Window *w, const char *path, int sc)
 {
     static PFN_glReadPixels rp;
     static PFN_glGetIntegerv gi;
@@ -181,17 +183,24 @@ static void capture(SDL_Window *w, const char *path)
     int32_t fbo = 0, pack = 0;
     gi(0x8CAA /* GL_READ_FRAMEBUFFER_BINDING */, &fbo);
     gi(0x88ED /* GL_PIXEL_PACK_BUFFER_BINDING */, &pack);
+    typedef void (*PFN_bb)(uint32_t, uint32_t);
+    static PFN_bb bb;
+    if (!bb) bb = (PFN_bb)gl_host_proc("glBindBuffer");
+    if (pack) bb(0x88EB /* PIXEL_PACK_BUFFER */, 0);
     bf(0x8CA8 /* GL_READ_FRAMEBUFFER */, 0);
     uint8_t *px = malloc((size_t)pw * ph * 4);
     rp(0, 0, pw, ph, 0x1908 /* GL_RGBA */, 0x1401, px);
     bf(0x8CA8, (uint32_t)fbo);
+    if (pack) bb(0x88EB, (uint32_t)pack);
     FILE *f = fopen(path, "wb");
     if (f) {
-        fprintf(f, "P6\n%d %d\n255\n", pw, ph);
-        uint8_t *row = malloc((size_t)pw * 3);
-        for (int y = ph - 1; y >= 0; y--) {
-            for (int x = 0; x < pw; x++) memcpy(row + 3 * x, px + 4 * ((size_t)y * pw + x), 3);
-            fwrite(row, 3, (size_t)pw, f);
+        if (sc < 1) sc = 1;
+        int ow = pw / sc, oh = ph / sc;
+        fprintf(f, "P6\n%d %d\n255\n", ow, oh);
+        uint8_t *row = malloc((size_t)ow * 3);
+        for (int y = oh - 1; y >= 0; y--) {
+            for (int x = 0; x < ow; x++) memcpy(row + 3 * x, px + 4 * ((size_t)y * sc * pw + (size_t)x * sc), 3);
+            fwrite(row, 3, (size_t)ow, f);
         }
         free(row);
         fclose(f);
@@ -262,6 +271,15 @@ static void SDL_GL_SwapWindow_(CPU *c)
         }
     }
     w64_postfx_before_swap(w);          /* image filter pass into the window surface */
+    /* device diagnostics: atlas state and a small screenshot (user dir, "registro técnico") */
+    if (w64_gles && (g_frames == 600 || g_frames == 2400 || g_frames == 6000) && !getenv("W64_NO_DIAG")) {
+        void w64_gl_atlas_diag(void);
+        w64_gl_atlas_diag();
+        char p[1200];
+        snprintf(p, sizeof p, "%s/diag_%llu.ppm", w64_userdir, (unsigned long long)g_frames);
+        capture_scaled(w, p, 3);
+        w64_log("[diag] screenshot %s", p);
+    }
     const char *dir = getenv("W64_SHOT_DIR");
     if (dir) {
         double every = getenv("W64_SHOT_EVERY") ? atof(getenv("W64_SHOT_EVERY")) : 5.0;

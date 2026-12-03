@@ -291,6 +291,7 @@ static void es_glCompressedTexSubImage3D(CPU *c)
     if (!src) { w64_log("[gl-es] compressed upload: cannot read source"); rebind_pbo(pbo); RETV(); }
     uint8_t *rgba = dxt_decode(fmt, src, w, h, d);
     unmap_src(pbo);
+    { static int k; if (k++ < 12) w64_log("[gl-es] DXT upload level %d at %d,%d,%d %dx%dx%d pbo %u", lvl, x, y, z, w, h, d, pbo); }
     p(tgt, lvl, x, y, z, w, h, d, 0x1908, 0x1401, rgba);
     rebind_pbo(pbo);
     free(rgba);
@@ -543,7 +544,7 @@ static void es_glTexImage3D(CPU *c)
     int32_t lvl = AI(1), ifmt = AI(2), w = AI(3), h = AI(4), d = AI(5), b = AI(6);
     const void *data = AP(9);
     log_tex_once("glTexImage3D", ifmt, fmt, type);
-    if (getenv("W64_TEXLOG")) w64_log("[gl-es] glTexImage3D %dx%dx%d internal %#x", w, h, d, ifmt);
+    { static int k; if (k++ < 40 || getenv("W64_TEXLOG")) w64_log("[gl-es] glTexImage3D target %#x level %d %dx%dx%d internal %#x data %d", tgt, lvl, w, h, d, ifmt, data != NULL); }
     if (is_dxt((uint32_t)ifmt) && !has_s3tc() && lvl == 0) texmem_add(w, h, d, 1);
     int sw = es_tex_fix(&ifmt, &fmt, &type);
     if (sw && data && type == 0x1401 && !pbo_bound()) {
@@ -582,6 +583,7 @@ static void es_glTexParameteri(CPU *c)
     int32_t v = AI(2);
     if (v == 0x2900 /* GL_CLAMP */) v = 0x812F;
     if (pn == 0x8501 /* TEXTURE_LOD_BIAS */) RETV();
+    { static int k; if (AU(0) == 0x8C1A && k++ < 40) w64_log("[gl-es] glTexParameteri 2D_ARRAY %#x = %#x", pn, (unsigned)v); }
     p(AU(0), pn, v);
     RETV();
 }
@@ -674,6 +676,7 @@ static void es_glRenderbufferStorageMultisample(CPU *c)
 #define UNIT_ARRAY 13
 #define UNIT_BUFFER 14
 static uint32_t g_active = 0x84C0;            /* the game's active unit (GL_TEXTURE0 + n) */
+static uint32_t g_arr_tex, g_2d_tex0;         /* last 2D array texture bound; 2D texture on unit 0 */
 static void es_glActiveTexture(CPU *c)
 {
     HOST(p, "glActiveTexture", void (*)(uint32_t));
@@ -687,6 +690,8 @@ static void es_glBindTexture(CPU *c)
     HOST(at, "glActiveTexture", void (*)(uint32_t));
     uint32_t tgt = AU(0), tex = AU(1);
     p(tgt, tex);
+    if (tgt == 0x8C1A && tex) g_arr_tex = tex;
+    if (tgt == 0x0DE1 && g_active == 0x84C0 && tex) g_2d_tex0 = tex;
     static int off = -1;
     if (off < 0) off = getenv("W64_NO_UNITMIRROR") != NULL;     /* debug: shows what Mali / ANGLE got */
     if (w64_gles && !off && g_active == 0x84C0 && (tgt == 0x8C1A /* 2D_ARRAY */ || tgt == 0x8C2A /* BUFFER */)) {
@@ -696,6 +701,82 @@ static void es_glBindTexture(CPU *c)
     }
     RETV();
 }
+/* Device diagnostics (called a few times from SDL_GL_SwapWindow): is the sprite atlas complete and does
+ * it hold data? Logs its parameters, its levels and the mean colour of a few blocks of each layer. */
+void w64_gl_atlas_diag(void)
+{
+    HOST(gi, "glGetIntegerv", void (*)(uint32_t, int32_t *));
+    HOST(at, "glActiveTexture", void (*)(uint32_t));
+    HOST(bt, "glBindTexture", void (*)(uint32_t, uint32_t));
+    HOST(gtp, "glGetTexParameteriv", void (*)(uint32_t, uint32_t, int32_t *));
+    HOST(gtl, "glGetTexLevelParameteriv", void (*)(uint32_t, int32_t, uint32_t, int32_t *));
+    HOST(gf, "glGenFramebuffers", void (*)(int32_t, uint32_t *));
+    HOST(df, "glDeleteFramebuffers", void (*)(int32_t, const uint32_t *));
+    HOST(bf, "glBindFramebuffer", void (*)(uint32_t, uint32_t));
+    HOST(ftl, "glFramebufferTextureLayer", void (*)(uint32_t, uint32_t, uint32_t, int32_t, int32_t));
+    HOST(ft2, "glFramebufferTexture2D", void (*)(uint32_t, uint32_t, uint32_t, uint32_t, int32_t));
+    HOST(cs, "glCheckFramebufferStatus", uint32_t (*)(uint32_t));
+    HOST(rp, "glReadPixels", void (*)(int32_t, int32_t, int32_t, int32_t, uint32_t, uint32_t, void *));
+    HOST(bb, "glBindBuffer", void (*)(uint32_t, uint32_t));
+    HOST(ge, "glGetError", uint32_t (*)(void));
+    while (ge()) {}
+    int32_t act = 0, old = 0, rfb = 0, pack = 0;
+    gi(0x84E0, &act);
+    gi(0x8CAA, &rfb);
+    gi(0x88ED, &pack);
+    if (pack) bb(0x88EB, 0);
+    uint32_t fb = 0;
+    gf(1, &fb);
+    bf(0x8CA8, fb);
+    at(0x84C0 + 15);
+    for (int which = 0; which < 2; which++) {
+        uint32_t tgt = which ? 0x0DE1 : 0x8C1A, tex = which ? g_2d_tex0 : g_arr_tex;
+        const char *nm = which ? "2D(unit0)" : "2D_ARRAY";
+        if (!tex) { w64_log("[diag] %s: none bound", nm); continue; }
+        gi(which ? 0x8069 : 0x8C1D, &old);
+        bt(tgt, tex);
+        int32_t mn = 0, mg = 0, bl = 0, ml = 0, imm = 0;
+        gtp(tgt, 0x2801, &mn); gtp(tgt, 0x2800, &mg); gtp(tgt, 0x813C, &bl); gtp(tgt, 0x813D, &ml); gtp(tgt, 0x912F, &imm);
+        char lv[512]; size_t o = 0; lv[0] = 0;
+        int32_t w0 = 0, h0 = 0, d0 = 0;
+        for (int l = 0; l < 14; l++) {
+            int32_t w = 0, h = 0, d = 0, f = 0;
+            gtl(tgt, l, 0x1000, &w); gtl(tgt, l, 0x1001, &h); gtl(tgt, l, 0x8071, &d); gtl(tgt, l, 0x1003, &f);
+            if (!l) { w0 = w; h0 = h; d0 = d; }
+            if (w) o += (size_t)snprintf(lv + o, sizeof lv - o, " L%d=%dx%dx%d/%#x", l, w, h, d, (unsigned)f);
+        }
+        w64_log("[diag] %s tex %u min %#x mag %#x base %d max %d immutable %d levels:%s (err %#x)", nm, tex, (unsigned)mn, (unsigned)mg, bl, ml, imm, lv, ge());
+        int layers = which ? 1 : (d0 < 4 ? d0 : 4);
+        for (int z = 0; z < layers; z++) {
+            if (which) ft2(0x8CA8, 0x8CE0, 0x0DE1, tex, 0); else ftl(0x8CA8, 0x8CE0, tex, 0, z);
+            uint32_t st = cs(0x8CA8);
+            if (st != 0x8CD5) { w64_log("[diag] %s layer %d: framebuffer status %#x", nm, z, st); continue; }
+            double sum[4] = { 0, 0, 0, 0 };
+            int nz = 0, n = 0;
+            static uint8_t px[16 * 16 * 4];
+            for (int gy = 0; gy < 4; gy++)
+                for (int gx = 0; gx < 4; gx++) {
+                    int x = (int)((gx + 0.5) * w0 / 4) - 8, y = (int)((gy + 0.5) * h0 / 4) - 8;
+                    if (x < 0) x = 0;
+                    if (y < 0) y = 0;
+                    rp(x, y, 16, 16, 0x1908, 0x1401, px);
+                    for (int i = 0; i < 256; i++) {
+                        for (int k = 0; k < 4; k++) sum[k] += px[i * 4 + k];
+                        if (px[i * 4] | px[i * 4 + 1] | px[i * 4 + 2] | px[i * 4 + 3]) nz++;
+                        n++;
+                    }
+                }
+            w64_log("[diag] %s layer %d: mean %.0f %.0f %.0f %.0f, %d/%d texels non-zero (err %#x)", nm, z,
+                    sum[0] / n, sum[1] / n, sum[2] / n, sum[3] / n, nz, n, ge());
+        }
+        bt(tgt, (uint32_t)old);
+    }
+    at((uint32_t)act);
+    bf(0x8CA8, (uint32_t)rfb);
+    df(1, &fb);
+    if (pack) bb(0x88EB, (uint32_t)pack);
+}
+
 static const w64_export_t es_exports[] = {
     { "OPENGL32.dll", "glActiveTexture", es_glActiveTexture },
     { "OPENGL32.dll", "glBindTexture", es_glBindTexture },
