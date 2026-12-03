@@ -676,7 +676,7 @@ static void es_glRenderbufferStorageMultisample(CPU *c)
 #define UNIT_ARRAY 13
 #define UNIT_BUFFER 14
 static uint32_t g_active = 0x84C0;            /* the game's active unit (GL_TEXTURE0 + n) */
-static uint32_t g_arr_tex, g_2d_tex0;         /* last 2D array texture bound; 2D texture on unit 0 */
+static uint32_t g_arr_tex, g_2d_tex0, g_buf_tex;         /* last 2D array texture bound; 2D texture on unit 0 */
 static void es_glActiveTexture(CPU *c)
 {
     HOST(p, "glActiveTexture", void (*)(uint32_t));
@@ -691,6 +691,7 @@ static void es_glBindTexture(CPU *c)
     uint32_t tgt = AU(0), tex = AU(1);
     p(tgt, tex);
     if (tgt == 0x8C1A && tex) g_arr_tex = tex;
+    if (tgt == 0x8C2A) g_buf_tex = tex;
     if (tgt == 0x0DE1 && g_active == 0x84C0 && tex) g_2d_tex0 = tex;
     static int off = -1;
     if (off < 0) off = getenv("W64_NO_UNITMIRROR") != NULL;     /* debug: shows what Mali / ANGLE got */
@@ -701,6 +702,111 @@ static void es_glBindTexture(CPU *c)
     }
     RETV();
 }
+/* ---------------------------------------------------------------- buffer textures
+ * The sprite atlas info (UV rects of every bitmap) is a buffer texture the vertex shader reads with
+ * texelFetch. When the game rewrites that buffer (glBufferData / SubData / Map+Unmap), some drivers
+ * (suspected: Mali) keep reading the storage the view was created on: bitmaps then sample one texel
+ * and backgrounds come out flat white. After every write to that buffer the view is re-created
+ * (W64_TBO_REATTACH=0/1 overrides; default on everywhere on ES). */
+static uint32_t g_tbo_buf, g_tbo_fmt, g_tbo_tex;
+static uint32_t g_bound_array, g_bound_elem, g_bound_tbo, g_bound_copyw, g_bound_unpack;
+static int g_tbo_writes;
+static uint32_t *bound_slot(uint32_t t)
+{
+    switch (t) {
+    case 0x8892: return &g_bound_array; case 0x8893: return &g_bound_elem; case 0x8C2A: return &g_bound_tbo;
+    case 0x8F37: return &g_bound_copyw; case 0x88EC: return &g_bound_unpack;
+    }
+    return NULL;
+}
+static int tbo_reattach_on(void)
+{
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("W64_TBO_REATTACH"); on = e ? atoi(e) != 0 : w64_gles; }
+    return on;
+}
+static void tbo_reattach(uint32_t target)
+{
+    uint32_t *sl = bound_slot(target);
+    if (!sl || !*sl || *sl != g_tbo_buf || !g_tbo_tex || !tbo_reattach_on()) return;
+    HOST(at, "glActiveTexture", void (*)(uint32_t));
+    HOST(bt, "glBindTexture", void (*)(uint32_t, uint32_t));
+    HOST(tb, "glTexBuffer", void (*)(uint32_t, uint32_t, uint32_t));
+    at(0x84C0 + 15);
+    bt(0x8C2A, g_tbo_tex);
+    tb(0x8C2A, g_tbo_fmt, g_tbo_buf);
+    bt(0x8C2A, 0);
+    at(g_active);
+    if (g_tbo_writes++ < 6) w64_log("[gl-es] buffer texture %u re-attached to buffer %u after a write", g_tbo_tex, g_tbo_buf);
+}
+static void es_glBindBuffer(CPU *c)
+{
+    HOST(p, "glBindBuffer", void (*)(uint32_t, uint32_t));
+    uint32_t *sl = bound_slot(AU(0));
+    if (sl) *sl = AU(1);
+    p(AU(0), AU(1));
+    RETV();
+}
+static void es_glTexBuffer(CPU *c)
+{
+    HOST(p, "glTexBuffer", void (*)(uint32_t, uint32_t, uint32_t));
+    uint32_t t = AU(0), fmt = AU(1), buf = AU(2);
+    p(t, fmt, buf);
+    if (t == 0x8C2A) { g_tbo_tex = g_buf_tex; g_tbo_fmt = fmt; g_tbo_buf = buf; }
+    static int k;
+    if (k++ < 10) w64_log("[gl-es] glTexBuffer texture %u format %#x buffer %u", g_buf_tex, fmt, buf);
+    RETV();
+}
+static void es_glBufferData(CPU *c)
+{
+    HOST(p, "glBufferData", void (*)(uint32_t, intptr_t, const void *, uint32_t));
+    p(AU(0), (intptr_t)w64_arg(c, 1), AP(2), AU(3));
+    tbo_reattach(AU(0));
+    RETV();
+}
+static void es_glBufferSubData(CPU *c)
+{
+    HOST(p, "glBufferSubData", void (*)(uint32_t, intptr_t, intptr_t, const void *));
+    p(AU(0), (intptr_t)w64_arg(c, 1), (intptr_t)w64_arg(c, 2), AP(3));
+    tbo_reattach(AU(0));
+    RETV();
+}
+static void es_glUnmapBuffer(CPU *c)
+{
+    HOST(p, "glUnmapBuffer", uint8_t (*)(uint32_t));
+    uint8_t r = p(AU(0));
+    tbo_reattach(AU(0));
+    RET(r);
+}
+/* diag: what the atlas-info buffer holds (first entries: u0 v0 u1 v1 layer) */
+static void tbo_diag(void)
+{
+    if (!g_tbo_buf) { w64_log("[diag] buffer texture: none"); return; }
+    HOST(bb, "glBindBuffer", void (*)(uint32_t, uint32_t));
+    HOST(sz, "glGetBufferParameteri64v", void (*)(uint32_t, uint32_t, int64_t *));
+    HOST(mr, "glMapBufferRange", void *(*)(uint32_t, intptr_t, intptr_t, uint32_t));
+    HOST(um, "glUnmapBuffer", uint8_t (*)(uint32_t));
+    HOST(ge, "glGetError", uint32_t (*)(void));
+    bb(0x8F36 /* COPY_READ */, g_tbo_buf);
+    int64_t n = 0;
+    sz(0x8F36, 0x8764, &n);
+    char line[600]; size_t o = 0; line[0] = 0;
+    const float *f = n > 0 ? mr(0x8F36, 0, (intptr_t)n, 0x1) : NULL;
+    int nz = 0, shown = 0;
+    if (f) {
+        for (int64_t i = 0; i < n / 4; i++) {
+            if (f[i] == 0) continue;
+            nz++;
+            if (shown++ < 30) o += (size_t)snprintf(line + o, sizeof line - o, " [%lld]%.4g", (long long)i, f[i]);
+        }
+        um(0x8F36);
+    }
+    o += (size_t)snprintf(line + o, sizeof line - o, " | %d non-zero", nz);
+    bb(0x8F36, 0);
+    w64_log("[diag] buffer texture %u format %#x buffer %u size %lld writes %d:%s (err %#x)", g_tbo_tex, g_tbo_fmt,
+            g_tbo_buf, (long long)n, g_tbo_writes, line, ge());
+}
+
 /* Device diagnostics (called a few times from SDL_GL_SwapWindow): is the sprite atlas complete and does
  * it hold data? Logs its parameters, its levels and the mean colour of a few blocks of each layer. */
 void w64_gl_atlas_diag(void)
@@ -720,6 +826,7 @@ void w64_gl_atlas_diag(void)
     HOST(bb, "glBindBuffer", void (*)(uint32_t, uint32_t));
     HOST(ge, "glGetError", uint32_t (*)(void));
     while (ge()) {}
+    tbo_diag();
     int32_t act = 0, old = 0, rfb = 0, pack = 0;
     gi(0x84E0, &act);
     gi(0x8CAA, &rfb);
@@ -795,6 +902,11 @@ static const w64_export_t es_exports[] = {
     { "OPENGL32.dll", "glDepthRange", es_glDepthRange },
     { "OPENGL32.dll", "glDrawBuffer", es_glDrawBuffer },
     { "OPENGL32.dll", "glMapBuffer", es_glMapBuffer },
+    { "OPENGL32.dll", "glBindBuffer", es_glBindBuffer },
+    { "OPENGL32.dll", "glTexBuffer", es_glTexBuffer },
+    { "OPENGL32.dll", "glBufferData", es_glBufferData },
+    { "OPENGL32.dll", "glBufferSubData", es_glBufferSubData },
+    { "OPENGL32.dll", "glUnmapBuffer", es_glUnmapBuffer },
     { "OPENGL32.dll", "glEnable", es_glEnable },
     { "OPENGL32.dll", "glDisable", es_glDisable },
     { "OPENGL32.dll", "glTexImage2D", es_glTexImage2D },

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.8
+- Mali (RG477M y otros MediaTek): fondos, escenarios y casi todas las imágenes salían blancos o planos. Las
+  coordenadas de cada imagen del atlas van en un búfer de textura que el juego rellena después de crearlo;
+  el controlador seguía leyendo la copia vacía. Tras cada escritura en ese búfer se vuelve a enlazar la vista
+  (`W64_TBO_REATTACH=0` lo desactiva).
+- Diagnóstico: el registro técnico incluye el contenido de ese búfer, y las capturas de diagnóstico se toman
+  más tarde (fotogramas 600, 1800 y 3600) para que salgan ya dentro del juego.
+
 ## 0.7.7
 - Pantallas más alargadas de 2:1 (20:9, 21:9, p. ej. Pixel): «Llenar la pantalla sin franjas negras» viene
   desactivado por defecto (también se desactiva una vez al actualizar). Los menús y combates del juego están
