@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.7
+- Pantallas más alargadas de 2:1 (20:9, 21:9, p. ej. Pixel): «Llenar la pantalla sin franjas negras» viene
+  desactivado por defecto (también se desactiva una vez al actualizar). Los menús y combates del juego están
+  dibujados en 16:9 y con la forma de la pantalla se veían los fondos cortados. En pantallas normales no cambia.
+
 ## 0.7.6
 - Pixel (Tensor, ANGLE sobre PowerVR): la pantalla parpadeaba con grano verde y rosa, fallo del búfer de la
   ventana y no del dibujo del juego. La superficie declara ahora formato RGBA_8888 explícito (en todos los

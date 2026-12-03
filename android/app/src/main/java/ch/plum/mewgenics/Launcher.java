@@ -391,7 +391,7 @@ public class Launcher extends Activity {
                 selector(pant, "Resolución de renderizado", Opciones.RES_NOMBRES, Opciones.RES);
                 nota(pant, "Menos resolución = más FPS y menos calor. La imagen se escala a toda la pantalla.");
                 casilla(pant, "Llenar la pantalla sin franjas negras", Opciones.SIN_FRANJAS);
-                nota(pant, "El juego original encaja la imagen en 16:9 con franjas. Activado, dibuja con la forma real de tu pantalla.");
+                nota(pant, "El juego original encaja la imagen en 16:9 con franjas. Activado, dibuja con la forma real de tu pantalla. En pantallas muy alargadas (20:9, 21:9) viene desactivado: los menús y combates están dibujados para 16:9 y se verían cortados.");
                 LinearLayout prop = seccion("Proporción");
                 selector(prop, "Relación de aspecto", Opciones.ASPECTO_NOMBRES, Opciones.ASPECTO);
                 selector(prop, "Si la proporción no es la de la pantalla", Opciones.AJUSTE_NOMBRES, Opciones.AJUSTE);

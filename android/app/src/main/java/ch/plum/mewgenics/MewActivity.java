@@ -87,7 +87,7 @@ public class MewActivity extends SDLActivity {
         nativeSetenv("W64_TOUCH_ZOOM", Opciones.flag(this, Opciones.GESTO_ZOOM) ? "1" : "0");
         nativeSetenv("W64_TOUCH_PAN", Opciones.flag(this, Opciones.GESTO_CAMARA) ? "1" : "0");
         nativeSetenv("W64_FPS_IDLE", Integer.toString(Opciones.AHORRO_FPS[Opciones.clamp(Opciones.get(this, Opciones.AHORRO), Opciones.AHORRO_FPS.length)]));
-        nativeSetenv("W64_NOLETTERBOX", Opciones.flagDef(this, Opciones.SIN_FRANJAS, true) ? "1" : "0");
+        nativeSetenv("W64_NOLETTERBOX", Opciones.flag(this, Opciones.SIN_FRANJAS) ? "1" : "0");
         int idioma = Opciones.idiomaEfectivo(this);
         if (idioma >= 0) nativeSetenv("W64_STEAM_LANG", Opciones.IDIOMA_STEAM[idioma]);
         nativeSetenv("W64_FPS_LIMIT", Integer.toString(fps));

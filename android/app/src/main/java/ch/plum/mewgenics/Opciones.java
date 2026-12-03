@@ -120,12 +120,29 @@ final class Opciones {
     }
 
     // ----------------------------------------------------------------- storage
+    private static Boolean sAlargada;
+    /** Screen longer than 2:1 (20:9, 21:9 phones): menus and fights are drawn for 16:9 and look cut off there. */
+    static boolean pantallaAlargada(Context c) {
+        try {
+            android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
+            ((android.view.WindowManager) c.getSystemService(Context.WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(dm);
+            int a = Math.max(dm.widthPixels, dm.heightPixels), b = Math.min(dm.widthPixels, dm.heightPixels);
+            return b > 0 && a > 2.0f * b;
+        } catch (Throwable t) { return false; }
+    }
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
 
     /** First start: the recommended values for this device (an old "full resolution" choice is kept). */
     static void asegurar(Context c) {
         SharedPreferences p = prefs(c);
+        if (sAlargada == null) sAlargada = pantallaAlargada(c);
         if (p.getBoolean(CONFIGURADO, false)) {
+            // 0.7.7: screens longer than 2:1 get the original 16:9 picture with bars by default
+            if (!p.getBoolean("franjas_077", false)) {
+                SharedPreferences.Editor e = p.edit().putBoolean("franjas_077", true);
+                if (sAlargada) e.putBoolean(SIN_FRANJAS, false);
+                e.apply();
+            }
             // 0.7.1: cheats are shown by default (0.7.0 stored them off without the player choosing)
             if (!p.getBoolean("trucos_071", false)) p.edit().putBoolean(TRUCOS, true).putBoolean("trucos_071", true).apply();
             return;
@@ -150,10 +167,14 @@ final class Opciones {
         if (p.contains(VIB_NIVEL)) return clamp(p.getInt(VIB_NIVEL, 0), VIB_NOMBRES.length);
         return p.getBoolean(VIBRACION, false) ? 2 : 0;
     }
-    static boolean flag(Context c, String key) { asegurar(c); return prefs(c).getBoolean(key, flagPorDefecto(key)); }
+    static boolean flag(Context c, String key) {
+        asegurar(c);
+        boolean def = key.equals(SIN_FRANJAS) ? !sAlargada : flagPorDefecto(key);
+        return prefs(c).getBoolean(key, def);
+    }
     /** options that are on unless the player turned them off (older installs lack the key) */
     static boolean flagPorDefecto(String key) {
-        return key.equals(VIB_LOGROS) || key.equals(SIN_FRANJAS) || key.equals(GESTO_ZOOM) || key.equals(GESTO_CAMARA)
+        return key.equals(VIB_LOGROS) || key.equals(GESTO_ZOOM) || key.equals(GESTO_CAMARA)
                 || key.equals(SALTAR_INTRO) || key.equals(TRUCOS);
     }
 
@@ -179,7 +200,7 @@ final class Opciones {
         m.put(CONTADOR_FPS, false);
         m.put(SENS_STICK, 2); m.put(SENS_CAMARA, 2); m.put(ZONA_STICK, 0);
         m.put(VIB_NIVEL, 0); m.put(VIB_LOGROS, true);
-        m.put(SIN_FRANJAS, true); m.put(SALTAR_INTRO, true); m.put(TRUCOS, true);
+        m.put(SIN_FRANJAS, !(sAlargada != null && sAlargada)); m.put(SALTAR_INTRO, true); m.put(TRUCOS, true);
         m.put(GESTO_ZOOM, true); m.put(GESTO_CAMARA, true); m.put(BOTONES, false);
         m.put(AHORRO, 0); m.put(MEMORIA, 0);
         m.put(FPS, 2);                          // 60
