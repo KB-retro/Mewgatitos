@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.4
+- Pixel 10/11 (ANGLE sobre PowerVR): el diagnóstico de la 0.7.3 mostró que el atlas de sprites llega bien a
+  la GPU y que lo que se estropea es la imagen final (a un cuarto de tamaño, repetida, con bloques y rayas).
+  Con ANGLE el juego ya no copia su imagen a la pantalla con glBlitFramebuffer: la copia va a una textura
+  propia y un pase de shader sencillo la pinta en la ventana (`W64_PRESENT_QUAD=0/1` lo fuerza).
+- Diagnóstico: capturas a los fotogramas 300, 600 y 1000 (el Pixel se bloqueaba antes del 2400).
+
 ## 0.7.3
 - Menú rápido con mando: el botón seleccionado de la fila de acciones se resalta con su propio fondo
   (más claro, borde dorado y algo más grande); el marco por encima no se veía en esos botones.

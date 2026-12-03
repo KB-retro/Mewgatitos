@@ -14,6 +14,7 @@
 #include <SDL3/SDL.h>
 #include <time.h>
 #include <stdio.h>
+#include <string.h>
 
 void *gl_host_proc(const char *name);
 #define HOST(var, name, type) static __typeof__(type) var; if (!var) var = (__typeof__(type))gl_host_proc(name)
@@ -291,10 +292,27 @@ static void check_context(void)
     g_failed = 0;
 }
 
+/* Present through the offscreen framebuffer even without a filter (plain copy pass), so the game's
+ * glBlitFramebuffer never targets the window surface. On by default on ANGLE (Pixel 10/11: ANGLE on
+ * PowerVR Vulkan drew the blit to the window scrambled); W64_PRESENT_QUAD=0/1 forces it. */
+static int present_quad(void)
+{
+    static int on = -1;
+    if (on >= 0) return on;
+    const char *e = getenv("W64_PRESENT_QUAD");
+    if (e) on = atoi(e) != 0;
+    else {
+        HOST(gs, "glGetString", const char *(*)(uint32_t));
+        const char *r = gs ? gs(0x1F01 /* RENDERER */) : NULL;
+        on = r && strstr(r, "ANGLE") != NULL;
+    }
+    w64_log("[postfx] present through a copy pass: %s", on ? "yes" : "no");
+    return on;
+}
 static int active(void)
 {
     cfg();
-    return (g_mode > 0 || g_fbo) && !g_failed;
+    return (g_mode > 0 || g_fbo || (w64_gles && present_quad())) && !g_failed;
 }
 static void ensure(void)
 {

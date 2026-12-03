@@ -272,7 +272,7 @@ static void SDL_GL_SwapWindow_(CPU *c)
     }
     w64_postfx_before_swap(w);          /* image filter pass into the window surface */
     /* device diagnostics: atlas state and a small screenshot (user dir, "registro técnico") */
-    if (w64_gles && (g_frames == 600 || g_frames == 2400 || g_frames == 6000) && !getenv("W64_NO_DIAG")) {
+    if (w64_gles && (g_frames == 300 || g_frames == 600 || g_frames == 1000) && !getenv("W64_NO_DIAG")) {
         void w64_gl_atlas_diag(void);
         w64_gl_atlas_diag();
         char p[1200];
