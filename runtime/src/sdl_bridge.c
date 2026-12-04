@@ -149,6 +149,7 @@ static void haptic_from_audio(const float *f, int n, int ch)
  * config/keep_dispatch.txt). Every such event gives a short device vibration; the event name picks
  * the strength (heavier for hits / explosions / deaths). W64_RUMBLE=0 turns it off. */
 void L_000140034ED0(CPU *c);
+void w64_add_override(uint64_t va, w64_fn fn, const char *name);
 static int g_ability_sounds;
 static void ovr_ability_sound(CPU *c)
 {

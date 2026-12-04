@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.2
+- Vibración del juego: el detector por energía del sonido seguía el ritmo de la música (grabado y
+  analizado en el host), así que se desactiva (`W64_HAPTIC_AUDIO=1` lo vuelve a encender). Ahora se engancha
+  la función del juego que reproduce el sonido de cada habilidad (0x140034ED0, llamada desde
+  `Ability::QueueSoundEvent`): cada ataque o hechizo que suena vibra, más fuerte si el evento es un golpe,
+  explosión o muerte. El registro técnico lista los primeros eventos y cuenta los totales.
+
 ## 0.8.1
 - Vibración del juego en la RG477M: la llamada a Java desde el hilo de audio buscaba la actividad en cada
   golpe; ahora la actividad se registra al arrancar (referencia global) y el hilo de audio se enlaza a Java
