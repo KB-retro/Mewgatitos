@@ -389,15 +389,10 @@ public class Launcher extends Activity {
                 LinearLayout tru = seccion("Trucos");
                 casilla(tru, "Activar trucos", Opciones.TRUCOS);
                 nota(tru, "Añade «Trucos» al menú rápido: ganar combates, monedas y comida, muebles, desbloqueos… Son los comandos de desarrollo del propio juego. Los desbloqueos cuentan como logros.");
-                LinearLayout logr = seccion("Logros y partidas");
-                Button verLogros = boton("🏆  Ver logros desbloqueados", false);
-                verLogros.setOnClickListener(v -> mostrarLogros());
-                logr.addView(verLogros);
+                LinearLayout logr = seccion("Partidas");
                 Button part = boton("💾  Copias de seguridad de partidas", false);
                 part.setOnClickListener(v -> mostrarPartidas());
-                LinearLayout.LayoutParams lpp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                lpp.topMargin = dp(8);
-                logr.addView(part, lpp);
+                logr.addView(part);
                 LinearLayout ayuda = seccion("Si algo falla");
                 Button reg = boton("🧾  Guardar registro técnico", false);
                 reg.setOnClickListener(v -> {
@@ -481,7 +476,7 @@ public class Launcher extends Activity {
             case 4: {
                 LinearLayout vib = seccion("Vibración");
                 selector(vib, "Vibración del juego (golpes, explosiones…)", Opciones.VIB_NOMBRES, Opciones.VIB_JUEGO);
-                nota(vib, "El juego hace vibrar el mando; aquí vibra el propio dispositivo (móvil o consola portátil).");
+                nota(vib, "Mewgenics no trae vibración propia: el dispositivo vibra con los golpes y explosiones que se oyen en el juego.");
                 selector(vib, "Al tocar la pantalla", Opciones.VIB_NOMBRES, Opciones.VIB_NIVEL);
                 casilla(vib, "Vibrar al desbloquear un logro", Opciones.VIB_LOGROS);
                 break;

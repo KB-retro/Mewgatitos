@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+- Vibración del juego: Mewgenics nunca hace vibrar un mando (ninguna llamada de vibración en el ejecutable),
+  así que el reenvío de la 0.7.9 no hacía nada. Ahora el dispositivo vibra con los golpes y explosiones
+  detectados en el sonido del juego (subida brusca de la energía en graves frente a su media; como mucho
+  cada 200 ms). Opción «Vibración del juego» en el lanzador y el menú rápido.
+- Lanzador: fuera el botón de logros duplicado en la pestaña Juego (ya tienen su pestaña).
+
 ## 0.7.9
 - Imagen: el juego se ve siempre en su proporción original con sus propias franjas negras. Fuera las opciones
   de relación de aspecto, estirar y «llenar sin franjas».

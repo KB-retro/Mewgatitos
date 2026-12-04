@@ -104,6 +104,44 @@ static void SDL_OpenAudioDeviceStream_(CPU *c)
     RET((uintptr_t)s);
 }
 
+/* Haptics from sound: Mewgenics never rumbles a controller, so hits and explosions are found in
+ * what it plays. A low-passed energy envelope is compared with its slow average; a loud sudden jump
+ * (a hit, an explosion, a heavy thud) vibrates the device for a few tens of ms, at most every 200 ms.
+ * Sustained music raises the slow average too, so it rarely triggers. W64_RUMBLE=0 turns it off. */
+void w64_device_rumble(int amp, int ms);
+static void haptic_from_audio(const float *f, int n, int ch)
+{
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("W64_RUMBLE"); on = e ? atoi(e) != 0 : 0; }
+    if (!on || ch <= 0 || n < ch) return;
+    static float lp, slow = 0.002f;
+    static uint64_t last;
+    double e2 = 0;
+    int frames = n / ch;
+    for (int i = 0; i < frames; i++) {
+        float m = 0;
+        for (int k = 0; k < ch; k++) m += f[i * ch + k];
+        m /= (float)ch;
+        lp += 0.08f * (m - lp);                                  /* ~ 560 Hz low-pass at 44.1 kHz: body of the hit */
+        e2 += (double)lp * lp;
+    }
+    float fast = (float)(e2 / frames);
+    uint64_t now = SDL_GetTicksNS();
+    float ratio = fast / (slow + 1e-6f);
+    if (ratio > 8.0f && fast > 0.006f && now - last > 200000000ull) {
+        last = now;
+        float r = sqrtf(fast);
+        int amp = (int)(r * 900.0f);
+        if (amp > 255) amp = 255;
+        int ms = 25 + (int)(r * 250.0f);
+        if (ms > 90) ms = 90;
+        static int k;
+        if (k++ < 12 || getenv("W64_HAPTIC_LOG")) w64_log("[haptic] hit: energy %.4f (x%.1f the average) -> %d / %d ms", fast, ratio, amp, ms);
+        w64_device_rumble(amp, ms);
+    }
+    slow += (fast > slow ? 0.05f : 0.02f) * (fast - slow);
+}
+
 /* Audio level probe: peak/RMS of what the game feeds its stream, logged every 10 s, so a
  * device run shows real (non-silent) audio without anyone listening. */
 static void SDL_PutAudioStreamData_(CPU *c)
@@ -120,6 +158,7 @@ static void SDL_PutAudioStreamData_(CPU *c)
         int n = len / 4;
         for (int i = 0; i < n; i++) { float a = f[i] < 0 ? -f[i] : f[i]; if (a > peak) peak = a; sum2 += (double)f[i] * f[i]; }
         frames += (uint64_t)n;
+        haptic_from_audio(f, n, in.channels);
     }
     uint64_t now = SDL_GetTicksNS();
     if (now - last_ns > 10000000000ull && frames) {
