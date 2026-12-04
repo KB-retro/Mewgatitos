@@ -273,6 +273,15 @@ public class MewActivity extends SDLActivity {
     // ---------------------------------------------------------------- game rumble -> device vibrator
     /** Called from the game thread (runtime, JNI) when the game rumbles the controller. */
     static int nVibraciones;
+    private static int esConsola = -1;
+    static boolean consola() {
+        if (esConsola < 0) {
+            String m = (Build.MANUFACTURER + " " + Build.BRAND + " " + Build.MODEL).toLowerCase(java.util.Locale.ROOT);
+            esConsola = m.matches(".*(anbernic|retroid|ayn|ayaneo|gpd|powkiddy|miyoo|trimui|odin|rg\\d|rp\\d|thor).*") ? 1 : 0;
+        }
+        return esConsola == 1;
+    }
+
     public void rumble(int amp, int ms) {
         int nivel = Opciones.clamp(Opciones.get(this, Opciones.VIB_JUEGO), Opciones.VIB_NOMBRES.length);
         if (nivel == 0) return;
@@ -286,6 +295,9 @@ public class MewActivity extends SDLActivity {
             boolean ampCtl = Build.VERSION.SDK_INT >= 26 && v.hasAmplitudeControl();
             int dur = ampCtl ? Math.max(ms, 60)
                              : Math.max(90, Math.min(160, ms + amp / 3));       // no strength control: longer = stronger
+            // handheld consoles (RG477M ...): spinning-mass motor that 60-110 ms pulses do not move; the
+            // achievement buzz (220 ms) is felt, so game hits get 150-200 ms there at full strength
+            if (consola()) { dur = Math.max(150, Math.min(200, ms + 80)); amp = Math.max(amp, 200); }
             if (Build.VERSION.SDK_INT >= 26)
                 v.vibrate(android.os.VibrationEffect.createOneShot(dur,
                         ampCtl ? Math.max(80, Math.min(255, amp)) : android.os.VibrationEffect.DEFAULT_AMPLITUDE));

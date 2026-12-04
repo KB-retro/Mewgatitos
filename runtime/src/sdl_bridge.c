@@ -151,6 +151,7 @@ static void haptic_from_audio(const float *f, int n, int ch)
 void L_000140034ED0(CPU *c);
 void w64_add_override(uint64_t va, w64_fn fn, const char *name);
 static int g_ability_sounds;
+__attribute__((weak)) int w64_haptic_calls, w64_haptic_fail;   /* real ones in android_main.c */
 static void ovr_ability_sound(CPU *c)
 {
     char nm[96] = "";
@@ -219,7 +220,7 @@ static void SDL_PutAudioStreamData_(CPU *c)
     }
     uint64_t now = SDL_GetTicksNS();
     if (now - last_ns > 10000000000ull && frames) {
-        w64_log("[audio] level: peak %.3f rms %.4f over %llu samples, haptic hits %d, ability sounds %d", peak, frames ? sqrt(sum2 / (double)frames) : 0.0, (unsigned long long)frames, g_haptic_hits, g_ability_sounds);
+        w64_log("[audio] level: peak %.3f rms %.4f over %llu samples, haptic hits %d, ability sounds %d, rumbles %d (failed %d)", peak, frames ? sqrt(sum2 / (double)frames) : 0.0, (unsigned long long)frames, g_haptic_hits, g_ability_sounds, w64_haptic_calls, w64_haptic_fail);
         last_ns = now; peak = 0; sum2 = 0; frames = 0;
     }
     RET(SDL_PutAudioStreamData(s, buf, len));

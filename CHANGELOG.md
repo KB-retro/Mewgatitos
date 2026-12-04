@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.4
+- Vibración en consolas (RG477M y demás Anbernic, Retroid, AYN/Odin, Ayaneo…): su motor de masa giratoria no
+  llega a moverse con pulsos de 60-110 ms (el del móvil sí); el de los logros (220 ms) se nota. En esas
+  consolas cada golpe vibra 150-200 ms con fuerza alta. El registro técnico cuenta las vibraciones enviadas
+  (`rumbles N (failed M)` en la línea `[audio] level`).
+
 ## 0.8.3
 - Vibración: mover un gato también es una habilidad (DefaultMove / BasicJump) y su sonido de llegada hacía
   vibrar. El gancho lee el nombre de la habilidad de su nodo GON (`[habilidad+0x28]+0x88`) y no vibra con
