@@ -109,6 +109,7 @@ static void SDL_OpenAudioDeviceStream_(CPU *c)
  * (a hit, an explosion, a heavy thud) vibrates the device for a few tens of ms, at most every 200 ms.
  * Sustained music raises the slow average too, so it rarely triggers. W64_RUMBLE=0 turns it off. */
 void w64_device_rumble(int amp, int ms);
+static int g_haptic_hits;
 static void haptic_from_audio(const float *f, int n, int ch)
 {
     static int on = -1;
@@ -128,7 +129,8 @@ static void haptic_from_audio(const float *f, int n, int ch)
     float fast = (float)(e2 / frames);
     uint64_t now = SDL_GetTicksNS();
     float ratio = fast / (slow + 1e-6f);
-    if (ratio > 8.0f && fast > 0.006f && now - last > 200000000ull) {
+    if (ratio > 8.0f && fast > 0.002f && now - last > 200000000ull) {
+        g_haptic_hits++;
         last = now;
         float r = sqrtf(fast);
         int amp = (int)(r * 900.0f);
@@ -162,7 +164,7 @@ static void SDL_PutAudioStreamData_(CPU *c)
     }
     uint64_t now = SDL_GetTicksNS();
     if (now - last_ns > 10000000000ull && frames) {
-        w64_log("[audio] level: peak %.3f rms %.4f over %llu samples", peak, frames ? sqrt(sum2 / (double)frames) : 0.0, (unsigned long long)frames);
+        w64_log("[audio] level: peak %.3f rms %.4f over %llu samples, haptic hits %d", peak, frames ? sqrt(sum2 / (double)frames) : 0.0, (unsigned long long)frames, g_haptic_hits);
         last_ns = now; peak = 0; sum2 = 0; frames = 0;
     }
     RET(SDL_PutAudioStreamData(s, buf, len));

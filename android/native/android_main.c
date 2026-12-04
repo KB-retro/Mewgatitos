@@ -136,17 +136,42 @@ Java_ch_plum_mewgenics_MewActivity_nativeFrames(JNIEnv *env, jclass cls)
 
 /* device vibrator for the game's controller rumble: MewActivity.rumble(amp, ms) on the UI side */
 #include <jni.h>
+/* The activity registers itself on the UI thread (nativeSetRumbler): a global reference and the
+ * method id, so the audio thread that detects hits needs no class lookup. */
+static JavaVM *g_vm;
+static jobject g_rumbler;
+static jmethodID g_rumble_m;
+__attribute__((visibility("default"))) JNIEXPORT void JNICALL
+Java_ch_plum_mewgenics_MewActivity_nativeSetRumbler(JNIEnv *env, jclass cls, jobject act)
+{
+    (void)cls;
+    (*env)->GetJavaVM(env, &g_vm);
+    jobject old = g_rumbler;
+    jclass c = (*env)->GetObjectClass(env, act);
+    g_rumble_m = (*env)->GetMethodID(env, c, "rumble", "(II)V");
+    g_rumbler = (*env)->NewGlobalRef(env, act);
+    if (old) (*env)->DeleteGlobalRef(env, old);
+    (*env)->DeleteLocalRef(env, c);
+    w64_log("[haptic] vibrator registered (method %s)", g_rumble_m ? "found" : "MISSING");
+}
+int w64_haptic_calls, w64_haptic_fail;
 void w64_device_rumble(int amp, int ms)
 {
-    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
-    jobject act = (jobject)SDL_GetAndroidActivity();
-    if (!env || !act) return;
-    jclass cls = (*env)->GetObjectClass(env, act);
-    jmethodID m = cls ? (*env)->GetMethodID(env, cls, "rumble", "(II)V") : NULL;
-    if (m) (*env)->CallVoidMethod(env, act, m, (jint)amp, (jint)ms);
-    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-    if (cls) (*env)->DeleteLocalRef(env, cls);
-    (*env)->DeleteLocalRef(env, act);
+    if (!g_vm || !g_rumbler || !g_rumble_m) { if (w64_haptic_fail++ < 3) w64_log("[haptic] no vibrator registered"); return; }
+    JNIEnv *env = NULL;
+    if ((*g_vm)->GetEnv(g_vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) {
+        if ((*g_vm)->AttachCurrentThread(g_vm, &env, NULL) != JNI_OK || !env) {   /* stays attached: audio thread */
+            if (w64_haptic_fail++ < 3) w64_log("[haptic] cannot attach the audio thread to Java");
+            return;
+        }
+    }
+    (*env)->CallVoidMethod(env, g_rumbler, g_rumble_m, (jint)amp, (jint)ms);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        if (w64_haptic_fail++ < 3) w64_log("[haptic] rumble() threw");
+        return;
+    }
+    w64_haptic_calls++;
 }
 
 /* next achievement unlocked since the last call (for the in-game banner), or null */

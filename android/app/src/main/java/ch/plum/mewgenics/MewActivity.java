@@ -57,6 +57,7 @@ public class MewActivity extends SDLActivity {
     static native void nativeSetFpsLimit(int fps);
     static native long nativeFrames();
     static native String nativePopAchievement();
+    static native void nativeSetRumbler(MewActivity a);
     static native void nativeArmRightClick();
     static native void nativeSetPaused(boolean on);
     static native void nativeTruco(String cmd);
@@ -92,7 +93,8 @@ public class MewActivity extends SDLActivity {
         int idioma = Opciones.idiomaEfectivo(this);
         if (idioma >= 0) nativeSetenv("W64_STEAM_LANG", Opciones.IDIOMA_STEAM[idioma]);
         nativeSetenv("W64_FPS_LIMIT", Integer.toString(fps));
-        nativeSetenv("W64_RUMBLE", "1");                 // forwarded always; rumble() applies the live option
+        nativeSetenv("W64_RUMBLE", "1");
+        try { nativeSetRumbler(this); } catch (UnsatisfiedLinkError e) { Log.w("Mewgenics", "rumble: " + e); }                 // forwarded always; rumble() applies the live option
         int filtro = Opciones.modoFiltro(this);
         nativeSetenv("W64_POSTFX", filtro + ":" + Opciones.get(this, Opciones.FILTRO_FUERZA));
         if (Opciones.flag(this, Opciones.NUCLEOS)) nativeSetenv("W64_BIGCORES", "1");
@@ -270,18 +272,24 @@ public class MewActivity extends SDLActivity {
 
     // ---------------------------------------------------------------- game rumble -> device vibrator
     /** Called from the game thread (runtime, JNI) when the game rumbles the controller. */
+    static int nVibraciones;
     public void rumble(int amp, int ms) {
         int nivel = Opciones.clamp(Opciones.get(this, Opciones.VIB_JUEGO), Opciones.VIB_NOMBRES.length);
         if (nivel == 0) return;
         amp = Math.min(255, amp * (nivel == 1 ? 5 : nivel == 2 ? 8 : 12) / 8);
         if (amp < 6) return;
+        nVibraciones++;
         try {
             android.os.Vibrator v = (android.os.Vibrator) getSystemService(VIBRATOR_SERVICE);
             if (v == null || !v.hasVibrator()) return;
+            // handheld motors need ~60-80 ms to spin up: shorter pulses are not felt
+            boolean ampCtl = Build.VERSION.SDK_INT >= 26 && v.hasAmplitudeControl();
+            int dur = ampCtl ? Math.max(ms, 60)
+                             : Math.max(90, Math.min(160, ms + amp / 3));       // no strength control: longer = stronger
             if (Build.VERSION.SDK_INT >= 26)
-                v.vibrate(android.os.VibrationEffect.createOneShot(Math.max(10, ms),
-                        v.hasAmplitudeControl() ? Math.max(1, Math.min(255, amp)) : android.os.VibrationEffect.DEFAULT_AMPLITUDE));
-            else v.vibrate(Math.max(10, ms));
+                v.vibrate(android.os.VibrationEffect.createOneShot(dur,
+                        ampCtl ? Math.max(80, Math.min(255, amp)) : android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+            else v.vibrate(dur);
         } catch (Exception ignored) { }
     }
 

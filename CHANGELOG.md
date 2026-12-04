@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1
+- Vibración del juego en la RG477M: la llamada a Java desde el hilo de audio buscaba la actividad en cada
+  golpe; ahora la actividad se registra al arrancar (referencia global) y el hilo de audio se enlaza a Java
+  una vez. Pulsos más largos (60–160 ms): los motores de las portátiles no se notan por debajo. Umbral de
+  volumen más bajo. El registro técnico cuenta los golpes detectados y los fallos de la llamada.
+
 ## 0.8.0
 - Vibración del juego: Mewgenics nunca hace vibrar un mando (ninguna llamada de vibración en el ejecutable),
   así que el reenvío de la 0.7.9 no hacía nada. Ahora el dispositivo vibra con los golpes y explosiones
