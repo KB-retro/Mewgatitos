@@ -162,8 +162,22 @@ static void ovr_ability_sound(CPU *c)
     static int on = -1;
     if (on < 0) { const char *e = getenv("W64_RUMBLE"); on = e ? atoi(e) != 0 : 0; }
     g_ability_sounds++;
+    /* the ability's GON node [rcx+0x28] has its name (std::string) at +0x88: DefaultMove, BasicJump, BasicMelee ... */
+    char ab[64] = "";
+    uint64_t node = c->rcx ? rd64(c->rcx + 0x28) : 0;
+    if (node >= 0x10000 && !(node >> 47)) {
+        uint64_t s = node + 0x88, len = rd64(s + 0x10), cap = rd64(s + 0x18);
+        uint64_t p = cap > 15 ? rd64(s) : s;
+        if (len < sizeof ab && cap >= len && cap < 4096 && p >= 0x10000 && !(p >> 47)) {
+            memcpy(ab, (const void *)(uintptr_t)p, (size_t)len); ab[len] = 0;
+            for (size_t i = 0; i < len; i++) if (ab[i] < 32 || ab[i] > 126) { ab[0] = 0; break; }
+        }
+    }
+    /* moving a cat is an ability too (DefaultMove / BasicJump ...): no vibration for it */
+    int move = strstr(ab, "Move") || strstr(ab, "move") || !strcmp(ab, "BasicJump");
     static int k;
-    if (k++ < 40 || getenv("W64_HAPTIC_LOG")) w64_log("[haptic] ability sound '%s'", nm);
+    if (k++ < 40 || getenv("W64_HAPTIC_LOG")) w64_log("[haptic] ability '%s' sound '%s'%s", ab, nm, move ? " (move, no rumble)" : "");
+    if (move) { L_000140034ED0(c); return; }
     if (on) {
         char lo[96];
         size_t i = 0;

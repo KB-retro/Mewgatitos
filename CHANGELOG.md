@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.3
+- Vibración: mover un gato también es una habilidad (DefaultMove / BasicJump) y su sonido de llegada hacía
+  vibrar. El gancho lee el nombre de la habilidad de su nodo GON (`[habilidad+0x28]+0x88`) y no vibra con
+  las de movimiento; ataques y hechizos siguen vibrando (comprobado en el combate del tutorial en el host).
+
 ## 0.8.2
 - Vibración del juego: el detector por energía del sonido seguía el ritmo de la música (grabado y
   analizado en el host), así que se desactiva (`W64_HAPTIC_AUDIO=1` lo vuelve a encender). Ahora se engancha
