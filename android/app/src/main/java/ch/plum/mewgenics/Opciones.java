@@ -21,7 +21,7 @@ final class Opciones {
     static final String IDIOMA = "idioma";
     static final String CONTADOR_FPS = "contador_fps", BOTON_ATRAS = "boton_atras";
     static final String SENS_STICK = "sens_stick", SENS_CAMARA = "sens_camara", ZONA_STICK = "zona_stick";
-    static final String VIB_NIVEL = "vib_nivel", VIB_LOGROS = "vib_logros";
+    static final String VIB_NIVEL = "vib_nivel", VIB_LOGROS = "vib_logros", VIB_JUEGO = "vib_juego";
     /** the original game fits its picture into 16:9 with black bars; off = the picture takes the screen's shape */
     static final String SIN_FRANJAS = "sin_franjas";
     static final String SALTAR_INTRO = "saltar_intro", MEMORIA = "memoria";
@@ -82,7 +82,10 @@ final class Opciones {
 
     /** runtime W64_POSTFX mode */
     static final String[] FILTRO_NOMBRES = { "Ninguno", "Nitidez", "Suavizado (FXAA)", "Líneas de escaneo", "Colores vivos",
-            "Modo nocturno", "Nitidez + colores vivos", "LCD", "TV retro" };
+            "Modo nocturno", "Nitidez + colores vivos", "TV retro" };
+    /** runtime mode of each entry above (7 = LCD was removed in 0.7.9) */
+    static final int[] FILTRO_MODOS = { 0, 1, 2, 3, 4, 5, 6, 8 };
+    static int modoFiltro(Context c) { return FILTRO_MODOS[clamp(get(c, FILTRO), FILTRO_MODOS.length)]; }
 
     /** dead zone in millimetres: a finger that stays inside is a tap where it landed */
     static final String[] ZONA_NOMBRES = { "Pequeña (1,5 mm)", "Normal (3 mm)", "Grande (5 mm)" };
@@ -137,6 +140,12 @@ final class Opciones {
         SharedPreferences p = prefs(c);
         if (sAlargada == null) sAlargada = pantallaAlargada(c);
         if (p.getBoolean(CONFIGURADO, false)) {
+            // 0.7.9: the LCD filter (index 7) is gone and "TV retro" moved from 8 to 7; the aspect options
+            // are gone too (the game letterboxes itself)
+            if (!p.getBoolean("filtro_079", false)) {
+                int fi = p.getInt(FILTRO, 0);
+                p.edit().putBoolean("filtro_079", true).putInt(FILTRO, fi == 7 ? 0 : fi == 8 ? 7 : fi).apply();
+            }
             // 0.7.7: screens longer than 2:1 get the original 16:9 picture with bars by default
             if (!p.getBoolean("franjas_077", false)) {
                 SharedPreferences.Editor e = p.edit().putBoolean("franjas_077", true);
@@ -155,6 +164,7 @@ final class Opciones {
     /** defaults for options added after the first configuration (older installs lack the key) */
     private static int porDefecto(String key) {
         switch (key) {
+            case VIB_JUEGO: return 2;                              // media
             case SENS_STICK: case SENS_CAMARA: return 2;          // 100 %
             default: return 0;
         }
@@ -199,7 +209,7 @@ final class Opciones {
         m.put(ASPECTO, 0); m.put(IDIOMA, 0); m.put(AJUSTE, 0); m.put(BOTON_ATRAS, 0);
         m.put(CONTADOR_FPS, false);
         m.put(SENS_STICK, 2); m.put(SENS_CAMARA, 2); m.put(ZONA_STICK, 0);
-        m.put(VIB_NIVEL, 0); m.put(VIB_LOGROS, true);
+        m.put(VIB_NIVEL, 0); m.put(VIB_LOGROS, true); m.put(VIB_JUEGO, 2);
         m.put(SIN_FRANJAS, !(sAlargada != null && sAlargada)); m.put(SALTAR_INTRO, true); m.put(TRUCOS, true);
         m.put(GESTO_ZOOM, true); m.put(GESTO_CAMARA, true); m.put(BOTONES, false);
         m.put(AHORRO, 0); m.put(MEMORIA, 0);

@@ -550,6 +550,37 @@ static Sint16 stick_axis(int axis, Sint16 v)
     if (a > 1.0f) a = 1.0f;
     return (Sint16)((n < 0 ? -a : a) * 32767.0f);
 }
+/* Rumble: the game shakes the controller (hits, explosions). Handhelds and phones have the motor in
+ * the device, not in the built-in controller, so the request is also sent to the device vibrator
+ * (W64_RUMBLE=0 turns it off; the app scales it by its own live option). */
+void w64_device_rumble(int amp, int ms) __attribute__((weak));
+void w64_device_rumble(int amp, int ms) { (void)amp; (void)ms; }
+static void rumble_device(unsigned lo, unsigned hi, unsigned ms)
+{
+    static int lvl = -1;
+    if (lvl < 0) { const char *e = getenv("W64_RUMBLE"); lvl = e ? atoi(e) : 1; }
+    static int k;
+    if (k++ < 10) w64_log("[sdl] rumble %u/%u %u ms (device level %d)", lo, hi, ms, lvl);
+    if (lvl <= 0 || ms == 0) return;
+    unsigned m = lo > hi ? lo : hi;
+    int amp = (int)(m * 255u / 65535u);
+    if (amp < 4) return;
+    w64_device_rumble(amp, ms > 1500 ? 1500 : (int)ms);
+}
+static void SDL_RumbleGamepad_(CPU *c)
+{
+    bool r = SDL_RumbleGamepad((SDL_Gamepad *)(uintptr_t)A(0), (Uint16)A(1), (Uint16)A(2), (Uint32)A(3));
+    rumble_device((Uint16)A(1), (Uint16)A(2), (Uint32)A(3));
+    RET(1);
+    (void)r;
+}
+static void SDL_RumbleJoystick_(CPU *c)
+{
+    bool r = SDL_RumbleJoystick((SDL_Joystick *)(uintptr_t)A(0), (Uint16)A(1), (Uint16)A(2), (Uint32)A(3));
+    rumble_device((Uint16)A(1), (Uint16)A(2), (Uint32)A(3));
+    RET(1);
+    (void)r;
+}
 static void SDL_GetGamepadAxis_(CPU *c)
 {
     Sint16 r = SDL_GetGamepadAxis((SDL_Gamepad *)(uintptr_t)A(0), (SDL_GamepadAxis)A(1));
@@ -946,6 +977,8 @@ static const w64_export_t sdl_exports[] = {
     { "w64sdl.dll", "SDL_GetSIMDAlignment", SDL_GetSIMDAlignment_ },
     { "w64sdl.dll", "SDL_GL_SetAttribute", SDL_GL_SetAttribute_ },
     { "w64sdl.dll", "SDL_GetGamepadAxis", SDL_GetGamepadAxis_ },
+    { "w64sdl.dll", "SDL_RumbleGamepad", SDL_RumbleGamepad_ },
+    { "w64sdl.dll", "SDL_RumbleJoystick", SDL_RumbleJoystick_ },
     { "w64sdl.dll", "SDL_GetJoystickAxis", SDL_GetJoystickAxis_ },
     { "w64sdl.dll", "SDL_GL_CreateContext", SDL_GL_CreateContext_ },
     { "w64sdl.dll", "SDL_GL_MakeCurrent", SDL_GL_MakeCurrent_ },

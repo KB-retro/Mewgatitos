@@ -87,11 +87,13 @@ public class MewActivity extends SDLActivity {
         nativeSetenv("W64_TOUCH_ZOOM", Opciones.flag(this, Opciones.GESTO_ZOOM) ? "1" : "0");
         nativeSetenv("W64_TOUCH_PAN", Opciones.flag(this, Opciones.GESTO_CAMARA) ? "1" : "0");
         nativeSetenv("W64_FPS_IDLE", Integer.toString(Opciones.AHORRO_FPS[Opciones.clamp(Opciones.get(this, Opciones.AHORRO), Opciones.AHORRO_FPS.length)]));
-        nativeSetenv("W64_NOLETTERBOX", Opciones.flag(this, Opciones.SIN_FRANJAS) ? "1" : "0");
+        // the game's own 16:9 picture with its black bars (aspect / stretch / fill options removed in 0.7.9)
+        nativeSetenv("W64_NOLETTERBOX", "0");
         int idioma = Opciones.idiomaEfectivo(this);
         if (idioma >= 0) nativeSetenv("W64_STEAM_LANG", Opciones.IDIOMA_STEAM[idioma]);
         nativeSetenv("W64_FPS_LIMIT", Integer.toString(fps));
-        int filtro = Opciones.clamp(Opciones.get(this, Opciones.FILTRO), Opciones.FILTRO_NOMBRES.length);
+        nativeSetenv("W64_RUMBLE", "1");                 // forwarded always; rumble() applies the live option
+        int filtro = Opciones.modoFiltro(this);
         nativeSetenv("W64_POSTFX", filtro + ":" + Opciones.get(this, Opciones.FILTRO_FUERZA));
         if (Opciones.flag(this, Opciones.NUCLEOS)) nativeSetenv("W64_BIGCORES", "1");
         if (Opciones.flag(this, Opciones.PULSACION_LARGA)) nativeSetenv("W64_TOUCH_LONGPRESS_MS", "550");
@@ -110,7 +112,7 @@ public class MewActivity extends SDLActivity {
         DisplayMetrics dm = new DisplayMetrics();
         getWindowManager().getDefaultDisplay().getRealMetrics(dm);
         int sw = Math.max(dm.widthPixels, dm.heightPixels), sh = Math.min(dm.widthPixels, dm.heightPixels);
-        float aspect = Opciones.ASPECTO_VALORES[Opciones.clamp(Opciones.get(this, Opciones.ASPECTO), Opciones.ASPECTO_VALORES.length)];
+        float aspect = 0f;                                     // full screen; the game adds its own bars
         int vw = sw, vh = sh;                                   // picture size in the game's aspect ratio
         if (aspect > 0) {
             if ((float) sw / sh > aspect) vw = even(sh * aspect);
@@ -118,7 +120,7 @@ public class MewActivity extends SDLActivity {
         }
         // "stretch": the picture keeps the chosen aspect ratio for the game but the view fills the
         // screen, so the compositor stretches it (no bars, shapes slightly wider)
-        boolean estirar = aspect > 0 && Opciones.get(this, Opciones.AJUSTE) == 1;
+        boolean estirar = false;
         int res = Opciones.RES_VALORES[Opciones.clamp(Opciones.get(this, Opciones.RES), Opciones.RES_VALORES.length)];
         int rw = vw, rh = vh;                                   // render buffer size
         // Pixel (Tensor, ANGLE on PowerVR): a buffer smaller than the view showed flickering green/pink
@@ -266,6 +268,23 @@ public class MewActivity extends SDLActivity {
         mLayout.addView(col, lpc);
     }
 
+    // ---------------------------------------------------------------- game rumble -> device vibrator
+    /** Called from the game thread (runtime, JNI) when the game rumbles the controller. */
+    public void rumble(int amp, int ms) {
+        int nivel = Opciones.clamp(Opciones.get(this, Opciones.VIB_JUEGO), Opciones.VIB_NOMBRES.length);
+        if (nivel == 0) return;
+        amp = Math.min(255, amp * (nivel == 1 ? 5 : nivel == 2 ? 8 : 12) / 8);
+        if (amp < 6) return;
+        try {
+            android.os.Vibrator v = (android.os.Vibrator) getSystemService(VIBRATOR_SERVICE);
+            if (v == null || !v.hasVibrator()) return;
+            if (Build.VERSION.SDK_INT >= 26)
+                v.vibrate(android.os.VibrationEffect.createOneShot(Math.max(10, ms),
+                        v.hasAmplitudeControl() ? Math.max(1, Math.min(255, amp)) : android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+            else v.vibrate(Math.max(10, ms));
+        } catch (Exception ignored) { }
+    }
+
     // ---------------------------------------------------------------- achievements: banner
     private final Runnable tickLogros = new Runnable() {
         @Override public void run() {
@@ -307,7 +326,7 @@ public class MewActivity extends SDLActivity {
     /** Options changed in the launcher (or the quick menu) apply to the running game at once. */
     private void aplicarEnVivo() {
         try {
-            nativeSetFilter(Opciones.clamp(Opciones.get(this, Opciones.FILTRO), Opciones.FILTRO_NOMBRES.length),
+            nativeSetFilter(Opciones.modoFiltro(this),
                     Opciones.get(this, Opciones.FILTRO_FUERZA));
             nativeSetFpsLimit(fpsElegidos());
         } catch (UnsatisfiedLinkError e) { Log.w("Mewgenics", "live options: " + e); }
@@ -693,13 +712,29 @@ public class MewActivity extends SDLActivity {
         p.setPadding(dp(18), dp(14), dp(18), dp(16));
         p.setClickable(true);                                   // taps on the panel do not close it
 
+        LinearLayout cab = new LinearLayout(this);
+        cab.setOrientation(LinearLayout.HORIZONTAL);
+        cab.setGravity(Gravity.CENTER_VERTICAL);
+        cab.setPadding(dp(4), 0, dp(4), dp(6));
         TextView t = new TextView(this);
         t.setText("🐾  Pausa");
         t.setTextColor(ACENTO);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
         t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setPadding(dp(4), 0, 0, dp(4));
-        p.addView(t);
+        t.setShadowLayer(dp(4), 0, dp(1), Color.BLACK);
+        cab.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView chip = new TextView(this);                    // achievements so far, at a glance
+        chip.setText("🏆  " + Logros.resumen(this));
+        chip.setTextColor(TEXTO);
+        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        chip.setPadding(dp(12), dp(5), dp(12), dp(5));
+        GradientDrawable gc = new GradientDrawable();
+        gc.setColor(Color.argb(255, 74, 52, 28));
+        gc.setCornerRadius(dp(14));
+        gc.setStroke(dp(1), Color.argb(150, 255, 170, 80));
+        chip.setBackground(gc);
+        cab.addView(chip);
+        p.addView(cab);
 
         // ---- actions: a grid
         boolean trucos = Opciones.flag(this, Opciones.TRUCOS);
@@ -764,7 +799,12 @@ public class MewActivity extends SDLActivity {
             Opciones.prefs(this).edit().putInt(Opciones.FPS, pos).apply();
             aplicarEnVivo();
         }));
-        ajuste(p, "Vibración", UiMando.ciclo(this, Opciones.VIB_NOMBRES, Opciones.vibracion(this), TEXTO, fondoSel, pos -> {
+        ajuste(p, "Vibración del juego", UiMando.ciclo(this, Opciones.VIB_NOMBRES,
+                Opciones.clamp(Opciones.get(this, Opciones.VIB_JUEGO), Opciones.VIB_NOMBRES.length), TEXTO, fondoSel, pos -> {
+            Opciones.prefs(this).edit().putInt(Opciones.VIB_JUEGO, pos).apply();
+            Logros.vibrar(this, pos, 60);
+        }));
+        ajuste(p, "Vibración al tocar", UiMando.ciclo(this, Opciones.VIB_NOMBRES, Opciones.vibracion(this), TEXTO, fondoSel, pos -> {
             Opciones.prefs(this).edit().putInt(Opciones.VIB_NIVEL, pos).apply();
             Logros.vibrar(this, pos, 40);
         }));
@@ -777,7 +817,7 @@ public class MewActivity extends SDLActivity {
         Button reset = boton("↺  Restablecer ajustes", false);
         reset.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         reset.setOnClickListener(v -> {
-            Opciones.restablecer(this, Opciones.FILTRO, Opciones.FILTRO_FUERZA, Opciones.FPS, Opciones.VIB_NIVEL, Opciones.CONTADOR_FPS);
+            Opciones.restablecer(this, Opciones.FILTRO, Opciones.FILTRO_FUERZA, Opciones.FPS, Opciones.VIB_JUEGO, Opciones.VIB_NIVEL, Opciones.CONTADOR_FPS);
             aplicarEnVivo();
             mLayout.removeView(menu);                           // rebuild: every selector shows its default
             menu = null;
@@ -929,14 +969,7 @@ public class MewActivity extends SDLActivity {
     }
 
     private void mostrarLogros() {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        l.setPadding(dp(20), dp(12), dp(20), dp(8));
-        Logros.rellenar(this, l, TEXTO, TENUE, ACENTO);
-        ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(TARJETA);
-        sv.addView(l);
-        new android.app.AlertDialog.Builder(this).setTitle("🏆 Logros").setView(sv).setPositiveButton("Cerrar", null).show();
+        Logros.dialogo(this, Color.rgb(24, 18, 22), TEXTO, TENUE, ACENTO);
     }
 
     private View menuPanel;

@@ -134,6 +134,21 @@ Java_ch_plum_mewgenics_MewActivity_nativeFrames(JNIEnv *env, jclass cls)
     return (jlong)w64_frame_count();
 }
 
+/* device vibrator for the game's controller rumble: MewActivity.rumble(amp, ms) on the UI side */
+#include <jni.h>
+void w64_device_rumble(int amp, int ms)
+{
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jobject act = (jobject)SDL_GetAndroidActivity();
+    if (!env || !act) return;
+    jclass cls = (*env)->GetObjectClass(env, act);
+    jmethodID m = cls ? (*env)->GetMethodID(env, cls, "rumble", "(II)V") : NULL;
+    if (m) (*env)->CallVoidMethod(env, act, m, (jint)amp, (jint)ms);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    if (cls) (*env)->DeleteLocalRef(env, cls);
+    (*env)->DeleteLocalRef(env, act);
+}
+
 /* next achievement unlocked since the last call (for the in-game banner), or null */
 int w64_steam_pop_unlock(char *out, int cap);
 __attribute__((visibility("default"))) JNIEXPORT jstring JNICALL

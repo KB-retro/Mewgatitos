@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -69,8 +70,28 @@ final class Logros {
         return b.length() > 0 ? b.toString() : api;
     }
 
-    /** Lista para el lanzador y el menú rápido: todos los logros de Steam (si se descargaron) con los
-     * desbloqueados en este teléfono marcados; si no, solo los desbloqueados. */
+    /** "12 / 80" (o "12" si no hay lista completa) para la cabecera del menú rápido */
+    static String resumen(Activity a) {
+        List<Logro> mios = leer(a);
+        List<LogrosSteam.Info> todos = LogrosSteam.leer(a);
+        if (todos.isEmpty()) return Integer.toString(mios.size());
+        java.util.Set<String> m = new java.util.HashSet<>();
+        for (Logro l : mios) m.add(l.api);
+        int n = 0;
+        for (LogrosSteam.Info i : todos) if (m.contains(i.api)) n++;
+        return n + " / " + todos.size();
+    }
+
+    private static GradientDrawable redondo(int color, float radio, int borde, int colorBorde) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(radio);
+        if (borde > 0) g.setStroke(borde, colorBorde);
+        return g;
+    }
+
+    /** Lista para el lanzador y el menú rápido: cabecera con barra de progreso y una tarjeta por logro
+     * (los desbloqueados primero, en dorado; los demás atenuados; los ocultos sin desvelar). */
     static void rellenar(Activity a, LinearLayout dest, int texto, int tenue, int acento) {
         dest.removeAllViews();
         float d = a.getResources().getDisplayMetrics().density;
@@ -80,60 +101,184 @@ final class Logros {
         List<LogrosSteam.Info> todos = LogrosSteam.leer(a);
         DateFormat df = DateFormat.getDateInstance(DateFormat.MEDIUM);
 
-        TextView cab = new TextView(a);
         int conseguidos = 0;
-        if (!todos.isEmpty()) for (LogrosSteam.Info i : todos) if (porApi.containsKey(i.api)) conseguidos++;
-        cab.setText(todos.isEmpty() ? mios.size() + " desbloqueados (este APK no trae la lista completa)"
-                : conseguidos + " de " + todos.size() + " desbloqueados");
-        cab.setTextColor(acento);
-        cab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        cab.setTypeface(Typeface.DEFAULT_BOLD);
-        dest.addView(cab);
+        for (LogrosSteam.Info i : todos) if (porApi.containsKey(i.api)) conseguidos++;
+        if (todos.isEmpty()) conseguidos = mios.size();
+        int total = todos.isEmpty() ? 0 : todos.size();
+
+        // ---- cabecera: cifra grande, porcentaje y barra
+        LinearLayout cab = new LinearLayout(a);
+        cab.setOrientation(LinearLayout.VERTICAL);
+        cab.setPadding((int) (16 * d), (int) (14 * d), (int) (16 * d), (int) (14 * d));
+        cab.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[] { Color.argb(255, 74, 52, 28), Color.argb(255, 40, 28, 30) }));
+        ((GradientDrawable) cab.getBackground()).setCornerRadius(14 * d);
+        LinearLayout filaCab = new LinearLayout(a);
+        filaCab.setOrientation(LinearLayout.HORIZONTAL);
+        filaCab.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView copa = new TextView(a);
+        copa.setText("🏆");
+        copa.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
+        copa.setPadding(0, 0, (int) (12 * d), 0);
+        filaCab.addView(copa);
+        LinearLayout txt = new LinearLayout(a);
+        txt.setOrientation(LinearLayout.VERTICAL);
+        TextView cifra = new TextView(a);
+        cifra.setText(total > 0 ? conseguidos + " de " + total : conseguidos + " desbloqueados");
+        cifra.setTextColor(acento);
+        cifra.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        cifra.setTypeface(Typeface.DEFAULT_BOLD);
+        txt.addView(cifra);
+        TextView sub = new TextView(a);
+        sub.setText(total > 0 ? (conseguidos * 100 / total) + " % completado" : "Este APK no trae la lista completa de logros");
+        sub.setTextColor(tenue);
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        txt.addView(sub);
+        filaCab.addView(txt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        cab.addView(filaCab);
+        if (total > 0) {
+            android.widget.ProgressBar pb = new android.widget.ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
+            pb.setMax(total);
+            pb.setProgress(conseguidos);
+            pb.setProgressTintList(android.content.res.ColorStateList.valueOf(acento));
+            pb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.argb(90, 0, 0, 0)));
+            LinearLayout.LayoutParams lpb = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (int) (8 * d));
+            lpb.topMargin = (int) (10 * d);
+            cab.addView(pb, lpb);
+        }
+        LinearLayout.LayoutParams lpc = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lpc.bottomMargin = (int) (10 * d);
+        dest.addView(cab, lpc);
 
         if (todos.isEmpty()) {
-            for (Logro l : mios) fila(a, dest, "🏆  " + bonito(l.api), l.hora > 0 ? df.format(new Date(l.hora * 1000)) : "", texto, tenue, d);
+            for (Logro l : mios)
+                tarjeta(a, dest, bonito(l.api), "", l.hora > 0 ? df.format(new Date(l.hora * 1000)) : "", true, false, -1, texto, tenue, acento, d);
             return;
         }
-        // desbloqueados primero, luego el resto en el orden de Steam
         List<LogrosSteam.Info> orden = new ArrayList<>();
         for (LogrosSteam.Info i : todos) if (porApi.containsKey(i.api)) orden.add(i);
         for (LogrosSteam.Info i : todos) if (!porApi.containsKey(i.api)) orden.add(i);
+        boolean separado = false;
         for (LogrosSteam.Info i : orden) {
             Logro l = porApi.get(i.api);
-            boolean secreto = i.oculto && l == null;              // hidden until unlocked, like on Steam
-            String titulo = secreto ? "Logro oculto" : i.titulo;
-            // only the name; tapping it (or A) shows the description, never for a hidden one
-            String sub = secreto ? "" : i.desc.trim();
-            if (l != null && l.hora > 0) sub += (sub.isEmpty() ? "" : "\n") + "Conseguido el " + df.format(new Date(l.hora * 1000));
-            fila(a, dest, (l != null ? "🏆  " : "🔒  ") + titulo, sub, l != null ? texto : tenue, tenue, d);
+            if (l == null && !separado) {
+                separado = true;
+                if (conseguidos > 0) seccion(a, dest, "Por conseguir", tenue, d);
+            }
+            boolean secreto = i.oculto && l == null;
+            tarjeta(a, dest, secreto ? "Logro oculto" : i.titulo, secreto ? "" : i.desc.trim(),
+                    l != null && l.hora > 0 ? df.format(new Date(l.hora * 1000)) : "", l != null, secreto, i.pct,
+                    texto, tenue, acento, d);
         }
     }
 
-    private static void fila(Activity a, LinearLayout dest, String titulo, String sub, int c1, int c2, float d) {
+    private static void seccion(Activity a, LinearLayout dest, String t, int tenue, float d) {
+        TextView s = new TextView(a);
+        s.setText(t.toUpperCase(Locale.ROOT));
+        s.setTextColor(tenue);
+        s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        s.setLetterSpacing(0.12f);
+        s.setTypeface(Typeface.DEFAULT_BOLD);
+        s.setPadding((int) (6 * d), (int) (12 * d), 0, (int) (6 * d));
+        dest.addView(s);
+    }
+
+    /** One achievement: round badge, name, date or rarity on the right; tap / A shows how to get it. */
+    private static void tarjeta(Activity a, LinearLayout dest, String titulo, String desc, String fecha, boolean hecho,
+                                boolean secreto, double pct, int texto, int tenue, int acento, float d) {
         LinearLayout f = new LinearLayout(a);
         f.setOrientation(LinearLayout.VERTICAL);
-        f.setPadding((int) (6 * d), (int) (9 * d), (int) (6 * d), (int) (9 * d));
+        f.setPadding((int) (10 * d), (int) (9 * d), (int) (12 * d), (int) (9 * d));
+        f.setBackground(redondo(hecho ? Color.argb(255, 58, 44, 34) : Color.argb(255, 34, 28, 34), 12 * d,
+                (int) Math.max(1, d), hecho ? Color.argb(170, 230, 170, 80) : Color.argb(50, 255, 255, 255)));
+        LinearLayout fila = new LinearLayout(a);
+        fila.setOrientation(LinearLayout.HORIZONTAL);
+        fila.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView badge = new TextView(a);
+        badge.setText(hecho ? "🏆" : secreto ? "❔" : "🔒");
+        badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        badge.setGravity(android.view.Gravity.CENTER);
+        badge.setBackground(redondo(hecho ? Color.argb(255, 120, 84, 30) : Color.argb(255, 52, 44, 52), 22 * d, 0, 0));
+        if (!hecho) badge.setAlpha(0.7f);
+        LinearLayout.LayoutParams lb = new LinearLayout.LayoutParams((int) (40 * d), (int) (40 * d));
+        lb.rightMargin = (int) (12 * d);
+        fila.addView(badge, lb);
         TextView t = new TextView(a);
         t.setText(titulo);
-        t.setTextColor(c1);
+        t.setTextColor(hecho ? texto : tenue);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        f.addView(t);
-        if (!sub.isEmpty()) {
+        if (hecho) t.setTypeface(Typeface.DEFAULT_BOLD);
+        fila.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        String der = hecho ? fecha : (pct > 0 ? String.format(Locale.getDefault(), "%.1f %%", pct) : "");
+        if (!der.isEmpty()) {
+            TextView r = new TextView(a);
+            r.setText(der);
+            r.setTextColor(hecho ? acento : tenue);
+            r.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            r.setPadding((int) (8 * d), 0, 0, 0);
+            fila.addView(r);
+        }
+        f.addView(fila);
+        if (!desc.isEmpty()) {
             TextView s = new TextView(a);
-            s.setText(sub);
-            s.setTextColor(c2);
+            s.setText(desc);
+            s.setTextColor(tenue);
             s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            s.setPadding((int) (28 * d), (int) (4 * d), 0, 0);
+            s.setPadding((int) (52 * d), (int) (4 * d), 0, (int) (2 * d));
             s.setVisibility(View.GONE);
             f.addView(s);
             f.setClickable(true);
             f.setOnClickListener(v -> s.setVisibility(s.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
         }
-        UiMando.foco(f, 8);          // reachable with the controller (A opens the description)
-        dest.addView(f);
-        View sep = new View(a);
-        sep.setBackgroundColor(Color.argb(40, 255, 255, 255));
-        dest.addView(sep, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1));
+        UiMando.foco(f, 12);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = (int) (6 * d);
+        dest.addView(f, lp);
+    }
+
+    /** Full-screen styled window with the list (launcher and quick menu). */
+    static void dialogo(Activity a, int fondo, int texto, int tenue, int acento) {
+        float d = a.getResources().getDisplayMetrics().density;
+        android.app.Dialog dlg = new android.app.Dialog(a);
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        LinearLayout raiz = new LinearLayout(a);
+        raiz.setOrientation(LinearLayout.VERTICAL);
+        raiz.setBackground(redondo(fondo, 20 * d, (int) (2 * d), Color.argb(160, 255, 170, 80)));
+        raiz.setPadding((int) (16 * d), (int) (12 * d), (int) (16 * d), (int) (12 * d));
+        LinearLayout top = new LinearLayout(a);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView tit = new TextView(a);
+        tit.setText("Logros");
+        tit.setTextColor(acento);
+        tit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        tit.setTypeface(Typeface.DEFAULT_BOLD);
+        top.addView(tit, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        android.widget.Button x = new android.widget.Button(a);
+        x.setText("✕  Cerrar");
+        x.setAllCaps(false);
+        x.setTextColor(texto);
+        x.setBackground(redondo(Color.argb(255, 60, 46, 50), 12 * d, 0, 0));
+        x.setOnClickListener(v -> dlg.dismiss());
+        UiMando.foco(x, 12);
+        top.addView(x, new LinearLayout.LayoutParams((int) (120 * d), (int) (42 * d)));
+        raiz.addView(top);
+        LinearLayout lista = new LinearLayout(a);
+        lista.setOrientation(LinearLayout.VERTICAL);
+        lista.setPadding(0, (int) (10 * d), 0, 0);
+        rellenar(a, lista, texto, tenue, acento);
+        android.widget.ScrollView sv = new android.widget.ScrollView(a);
+        sv.addView(lista);
+        raiz.addView(sv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        dlg.setContentView(raiz);
+        android.view.Window w = dlg.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+            android.util.DisplayMetrics dm = a.getResources().getDisplayMetrics();
+            w.setLayout((int) Math.min(dm.widthPixels * 0.92f, 760 * d), (int) (dm.heightPixels * 0.9f));
+        }
+        dlg.show();
+        x.requestFocus();
     }
 
     /** Vibración con la intensidad elegida (0 = nada). */

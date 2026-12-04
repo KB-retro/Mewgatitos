@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.9
+- Imagen: el juego se ve siempre en su proporción original con sus propias franjas negras. Fuera las opciones
+  de relación de aspecto, estirar y «llenar sin franjas».
+- Filtros: fuera el LCD. «TV retro» mucho más nítido (menos curvatura y desenfoque de color, con nitidez).
+- Vibración del juego: cuando el juego hace vibrar el mando (golpes, explosiones) vibra el dispositivo.
+  Nueva opción «Vibración del juego» (también en el menú rápido, al momento).
+- Lanzador: secciones reordenadas (Juego, Imagen, Táctil, Mando, Vibración, Rendimiento, Logros, Créditos),
+  lista de secciones desplazable; con el mando cada sección empieza arriba y el elemento elegido se ve
+  entero con su título. Fondo distinto según la forma de la pantalla (4:3, 16:9, 21:9).
+- Logros rediseñados: cabecera con progreso, tarjetas por logro (conseguidos en dorado con fecha, el resto
+  con su rareza) y ventana propia; el menú rápido muestra el recuento.
+
 ## 0.7.8
 - Mali (RG477M y otros MediaTek): fondos, escenarios y casi todas las imágenes salían blancos o planos. Las
   coordenadas de cada imagen del atlas van en un búfer de textura que el juego rellena después de crearlo;

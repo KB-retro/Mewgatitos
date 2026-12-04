@@ -54,6 +54,7 @@ public class Launcher extends Activity {
     private Button play, importBtn;
     private GameImporter importer;
     private LinearLayout opciones, pestanas;
+    private ScrollView scOpciones;
     private final java.util.List<View> filaInicio = new java.util.ArrayList<>();
     private View btnCerrar;
     private AnimatorSet animFondo;
@@ -125,7 +126,7 @@ public class Launcher extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(FONDO);
         ImageView arte = new ImageView(this);
-        arte.setImageResource(R.drawable.launcher_fondo);
+        arte.setImageResource(fondoSegunPantalla());
         arte.setScaleType(ImageView.ScaleType.CENTER_CROP);
         root.addView(arte, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         arte.setScaleX(1.06f); arte.setScaleY(1.06f);
@@ -230,7 +231,10 @@ public class Launcher extends Activity {
         lado.addView(cab);
         pestanas = new LinearLayout(this);
         pestanas.setOrientation(LinearLayout.VERTICAL);
-        lado.addView(pestanas, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        ScrollView scPest = new ScrollView(this);               // 8 sections do not fit a landscape phone
+        scPest.setVerticalScrollBarEnabled(false);
+        scPest.addView(pestanas);
+        lado.addView(scPest, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         Button cerrar = boton("✕  Cerrar", false);
         btnCerrar = cerrar;
         cerrar.setOnClickListener(v -> { if (cerrarPanel != null) cerrarPanel.run(); });
@@ -240,6 +244,7 @@ public class Launcher extends Activity {
         opciones.setOrientation(LinearLayout.VERTICAL);
         opciones.setPadding(dp(18), dp(16), dp(22), dp(24));
         ScrollView sc = new ScrollView(this);
+        scOpciones = sc;
         sc.addView(opciones);
         panelCol.addView(sc, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         construirOpciones();
@@ -331,8 +336,18 @@ public class Launcher extends Activity {
                 pos -> Opciones.prefs(Launcher.this).edit().putInt(key, pos * 10).apply()));
     }
 
-    private static final String[] PESTANAS = { "🎮 Juego", "🖥 Pantalla", "🎨 Gráficos", "👆 Controles", "🕹 Mando", "⚡ Rendimiento", "❤ Créditos" };
-    private static final int CREDITOS = 6;
+    /** the illustration drawn for the screen's shape: 4:3 (handhelds), 16:9, or 21:9 (long phones) */
+    private int fondoSegunPantalla() {
+        android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
+        getWindowManager().getDefaultDisplay().getRealMetrics(dm);
+        float r = (float) Math.max(dm.widthPixels, dm.heightPixels) / Math.max(1, Math.min(dm.widthPixels, dm.heightPixels));
+        if (r < 1.55f) return R.drawable.launcher_fondo_43;
+        if (r >= 2.05f) return R.drawable.launcher_fondo_ancho;
+        return R.drawable.launcher_fondo;
+    }
+
+    private static final String[] PESTANAS = { "🎮 Juego", "🖼 Imagen", "👆 Táctil", "🕹 Mando", "📳 Vibración", "⚡ Rendimiento", "🏆 Logros", "❤ Créditos" };
+    private static final int LOGROS = 6, CREDITOS = 7;
     private int pestana;
 
     private void construirOpciones() {
@@ -340,9 +355,9 @@ public class Launcher extends Activity {
         for (int i = 0; i < PESTANAS.length; i++) {
             final int k = i;
             TextView t = text(PESTANAS[i], 15, i == pestana ? Color.rgb(30, 20, 10) : TEXTO, true);
-            t.setPadding(dp(14), dp(10), dp(10), dp(10));
+            t.setPadding(dp(14), dp(9), dp(10), dp(9));
             t.setBackground(fondo(i == pestana ? ACENTO : Color.argb(90, 70, 56, 60), 12));
-            t.setOnClickListener(v -> { pestana = k; construirOpciones(); if (pestanas.getChildAt(k) != null) pestanas.getChildAt(k).requestFocus(); });
+            t.setOnClickListener(v -> { pestana = k; construirOpciones(); arriba(); if (pestanas.getChildAt(k) != null) pestanas.getChildAt(k).requestFocus(); });
             UiMando.foco(t, 12);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.bottomMargin = dp(6);
@@ -350,6 +365,16 @@ public class Launcher extends Activity {
         }
         opciones.removeAllViews();
         if (pestana == CREDITOS) { construirCreditos(); return; }
+        if (pestana == LOGROS) {
+            opciones.removeAllViews();
+            Logros.rellenar(this, opciones, TEXTO, TENUE, ACENTO);
+            TextView pista = text("Toca un logro (o pulsa A) para ver cómo se consigue.", 12, TENUE, false);
+            pista.setPadding(dp(6), dp(8), dp(6), 0);
+            opciones.addView(pista);
+            opciones.setAlpha(0f);
+            opciones.animate().alpha(1f).setDuration(180).start();
+            return;
+        }
         switch (pestana) {
             case 0: {
                 LinearLayout inicio = seccion("Inicio");
@@ -387,64 +412,6 @@ public class Launcher extends Activity {
                 break;
             }
             case 1: {
-                LinearLayout pant = seccion("Imagen");
-                selector(pant, "Resolución de renderizado", Opciones.RES_NOMBRES, Opciones.RES);
-                nota(pant, "Menos resolución = más FPS y menos calor. La imagen se escala a toda la pantalla.");
-                casilla(pant, "Llenar la pantalla sin franjas negras", Opciones.SIN_FRANJAS);
-                nota(pant, "El juego original encaja la imagen en 16:9 con franjas. Activado, dibuja con la forma real de tu pantalla. En pantallas muy alargadas (20:9, 21:9) viene desactivado: los menús y combates están dibujados para 16:9 y se verían cortados.");
-                LinearLayout prop = seccion("Proporción");
-                selector(prop, "Relación de aspecto", Opciones.ASPECTO_NOMBRES, Opciones.ASPECTO);
-                selector(prop, "Si la proporción no es la de la pantalla", Opciones.AJUSTE_NOMBRES, Opciones.AJUSTE);
-                nota(prop, "«Automática» se adapta a cualquier pantalla sin estirar ni recortar.");
-                LinearLayout fps = seccion("Fotogramas");
-                selector(fps, "Límite de FPS", Opciones.FPS_NOMBRES, Opciones.FPS);
-                nota(fps, "La lógica del juego va a 60 por segundo: más de 60 FPS solo gasta batería.");
-                break;
-            }
-            case 2: {
-                LinearLayout filt = seccion("Filtros de imagen");
-                selector(filt, "Filtro", Opciones.FILTRO_NOMBRES, Opciones.FILTRO);
-                deslizador(filt, "Intensidad", Opciones.FILTRO_FUERZA);
-                LinearLayout graf = seccion("Calidad");
-                selector(graf, "Calidad de texturas", Opciones.TEXTURAS_NOMBRES, Opciones.TEXTURAS);
-                selector(graf, "Calidad de formas vectoriales", Opciones.VECTORES_NOMBRES, Opciones.VECTORES);
-                selector(graf, "Antialiasing del juego", Opciones.AA_NOMBRES, Opciones.AA);
-                nota(graf, "Calidad alta usa bastante más memoria: con menos de 12 GB de RAM el sistema puede cerrar el juego.");
-                LinearLayout ef = seccion("Efectos y tamaño de la interfaz");
-                selector(ef, "Ruido y grano de película", Opciones.EFECTO_NOMBRES, Opciones.RUIDO);
-                selector(ef, "Parpadeo del viñeteado", Opciones.VINETA_NOMBRES, Opciones.VINETA);
-                selector(ef, "Tamaño de los textos emergentes", Opciones.ESCALA_NOMBRES, Opciones.ESCALA_TEXTOS);
-                selector(ef, "Tamaño de la barra de estado", Opciones.ESCALA_NOMBRES, Opciones.ESCALA_BARRA);
-                nota(ef, "Quitar ruido y viñeteado ayuda en GPUs Mali (Dimensity). En móviles, 125–150 % hace más legibles los textos.");
-                break;
-            }
-            case 3: {
-                LinearLayout ctrl = seccion("Precisión");
-                selector(ctrl, "Zona muerta del toque", Opciones.ZONA_NOMBRES, Opciones.ZONA_MUERTA);
-                selector(ctrl, "Asistente de confirmación", Opciones.ASISTENTE_NOMBRES, Opciones.ASISTENTE);
-                nota(ctrl, "El segundo toque para confirmar un movimiento cae en la casilla del primero si está cerca.");
-                LinearLayout ges = seccion("Gestos");
-                casilla(ges, "Pellizcar con dos dedos = zoom", Opciones.GESTO_ZOOM);
-                casilla(ges, "Arrastrar con dos dedos = mover la cámara", Opciones.GESTO_CAMARA);
-                casilla(ges, "Mantener pulsado = clic derecho", Opciones.PULSACION_LARGA);
-                nota(ges, "Tocar con dos dedos sin moverlos sigue siendo clic derecho.");
-                LinearLayout bot = seccion("Botones en pantalla");
-                casilla(bot, "Mostrar botones: clic derecho, vista táctica y terminar turno", Opciones.BOTONES);
-                nota(bot, "«Terminar turno» usa la tecla F8, que se asigna sola en los controles del juego.");
-                LinearLayout vib = seccion("Vibración");
-                selector(vib, "Intensidad (al tocar y al desbloquear logros)", Opciones.VIB_NOMBRES, Opciones.VIB_NIVEL);
-                casilla(vib, "Vibrar al desbloquear un logro", Opciones.VIB_LOGROS);
-                break;
-            }
-            case 4: {
-                LinearLayout mando = seccion("Mando");
-                nota(mando, "El juego se puede jugar con mando (Bluetooth o USB): el stick izquierdo mueve el cursor y el derecho la cámara.");
-                selector(mando, "Sensibilidad del cursor (stick izquierdo)", Opciones.SENS_NOMBRES, Opciones.SENS_STICK);
-                selector(mando, "Sensibilidad de la cámara (stick derecho)", Opciones.SENS_NOMBRES, Opciones.SENS_CAMARA);
-                selector(mando, "Zona muerta de los sticks", Opciones.ZONA_STICK_NOMBRES, Opciones.ZONA_STICK);
-                break;
-            }
-            default: {
                 LinearLayout per = seccion("Calidad gráfica");
                 LinearLayout filaP = new LinearLayout(this);
                 filaP.setOrientation(LinearLayout.HORIZONTAL);
@@ -464,6 +431,62 @@ public class Launcher extends Activity {
                 lpf.topMargin = dp(6);
                 per.addView(filaP, lpf);
                 for (int k = 0; k < Opciones.PERFIL_NOMBRES.length; k++) nota(per, Opciones.PERFIL_NOMBRES[k] + ": " + Opciones.PERFIL_DESC[k]);
+                nota(per, "Un perfil cambia de golpe todo lo de abajo; luego puedes ajustar cada cosa.");
+                LinearLayout pant = seccion("Resolución");
+                selector(pant, "Resolución de renderizado", Opciones.RES_NOMBRES, Opciones.RES);
+                nota(pant, "Menos resolución = más FPS y menos calor. La imagen se escala a toda la pantalla.");
+                nota(pant, "El juego se ve siempre en su proporción original (16:9); en pantallas de otra forma pone él mismo franjas negras, como en PC.");
+                LinearLayout fps = seccion("Fotogramas");
+                selector(fps, "Límite de FPS", Opciones.FPS_NOMBRES, Opciones.FPS);
+                nota(fps, "La lógica del juego va a 60 por segundo: más de 60 FPS solo gasta batería.");
+                LinearLayout filt = seccion("Filtros de imagen");
+                selector(filt, "Filtro", Opciones.FILTRO_NOMBRES, Opciones.FILTRO);
+                deslizador(filt, "Intensidad", Opciones.FILTRO_FUERZA);
+                LinearLayout graf = seccion("Calidad");
+                selector(graf, "Calidad de texturas", Opciones.TEXTURAS_NOMBRES, Opciones.TEXTURAS);
+                selector(graf, "Calidad de formas vectoriales", Opciones.VECTORES_NOMBRES, Opciones.VECTORES);
+                selector(graf, "Antialiasing del juego", Opciones.AA_NOMBRES, Opciones.AA);
+                nota(graf, "Calidad alta usa bastante más memoria: con menos de 12 GB de RAM el sistema puede cerrar el juego.");
+                LinearLayout ef = seccion("Efectos y tamaño de la interfaz");
+                selector(ef, "Ruido y grano de película", Opciones.EFECTO_NOMBRES, Opciones.RUIDO);
+                selector(ef, "Parpadeo del viñeteado", Opciones.VINETA_NOMBRES, Opciones.VINETA);
+                selector(ef, "Tamaño de los textos emergentes", Opciones.ESCALA_NOMBRES, Opciones.ESCALA_TEXTOS);
+                selector(ef, "Tamaño de la barra de estado", Opciones.ESCALA_NOMBRES, Opciones.ESCALA_BARRA);
+                nota(ef, "Quitar ruido y viñeteado ayuda en GPUs Mali (Dimensity). En móviles, 125–150 % hace más legibles los textos.");
+                break;
+            }
+            case 2: {
+                LinearLayout ctrl = seccion("Precisión");
+                selector(ctrl, "Zona muerta del toque", Opciones.ZONA_NOMBRES, Opciones.ZONA_MUERTA);
+                selector(ctrl, "Asistente de confirmación", Opciones.ASISTENTE_NOMBRES, Opciones.ASISTENTE);
+                nota(ctrl, "El segundo toque para confirmar un movimiento cae en la casilla del primero si está cerca.");
+                LinearLayout ges = seccion("Gestos");
+                casilla(ges, "Pellizcar con dos dedos = zoom", Opciones.GESTO_ZOOM);
+                casilla(ges, "Arrastrar con dos dedos = mover la cámara", Opciones.GESTO_CAMARA);
+                casilla(ges, "Mantener pulsado = clic derecho", Opciones.PULSACION_LARGA);
+                nota(ges, "Tocar con dos dedos sin moverlos sigue siendo clic derecho.");
+                LinearLayout bot = seccion("Botones en pantalla");
+                casilla(bot, "Mostrar botones: clic derecho, vista táctica y terminar turno", Opciones.BOTONES);
+                nota(bot, "«Terminar turno» usa la tecla F8, que se asigna sola en los controles del juego.");
+                break;
+            }
+            case 3: {
+                LinearLayout mando = seccion("Mando");
+                nota(mando, "El juego se puede jugar con mando (Bluetooth o USB): el stick izquierdo mueve el cursor y el derecho la cámara.");
+                selector(mando, "Sensibilidad del cursor (stick izquierdo)", Opciones.SENS_NOMBRES, Opciones.SENS_STICK);
+                selector(mando, "Sensibilidad de la cámara (stick derecho)", Opciones.SENS_NOMBRES, Opciones.SENS_CAMARA);
+                selector(mando, "Zona muerta de los sticks", Opciones.ZONA_STICK_NOMBRES, Opciones.ZONA_STICK);
+                break;
+            }
+            case 4: {
+                LinearLayout vib = seccion("Vibración");
+                selector(vib, "Vibración del juego (golpes, explosiones…)", Opciones.VIB_NOMBRES, Opciones.VIB_JUEGO);
+                nota(vib, "El juego hace vibrar el mando; aquí vibra el propio dispositivo (móvil o consola portátil).");
+                selector(vib, "Al tocar la pantalla", Opciones.VIB_NOMBRES, Opciones.VIB_NIVEL);
+                casilla(vib, "Vibrar al desbloquear un logro", Opciones.VIB_LOGROS);
+                break;
+            }
+            default: {
                 LinearLayout ah = seccion("Batería");
                 selector(ah, "Ahorro de batería", Opciones.AHORRO_NOMBRES, Opciones.AHORRO);
                 nota(ah, "Baja los FPS mientras no tocas la pantalla (pensando un turno, leyendo) y vuelve al instante al tocar.");
@@ -486,12 +509,12 @@ public class Launcher extends Activity {
         }
         String[][] claves = {
                 { Opciones.SALTAR_INTRO, Opciones.IDIOMA, Opciones.BOTON_ATRAS, Opciones.CONTADOR_FPS, Opciones.TRUCOS },
-                { Opciones.RES, Opciones.SIN_FRANJAS, Opciones.ASPECTO, Opciones.AJUSTE, Opciones.FPS },
-                { Opciones.FILTRO, Opciones.FILTRO_FUERZA, Opciones.TEXTURAS, Opciones.VECTORES, Opciones.AA,
+                { Opciones.RES, Opciones.FPS, Opciones.FILTRO, Opciones.FILTRO_FUERZA, Opciones.TEXTURAS, Opciones.VECTORES, Opciones.AA,
                   Opciones.RUIDO, Opciones.VINETA, Opciones.ESCALA_TEXTOS, Opciones.ESCALA_BARRA },
                 { Opciones.ZONA_MUERTA, Opciones.ASISTENTE, Opciones.GESTO_ZOOM, Opciones.GESTO_CAMARA,
-                  Opciones.PULSACION_LARGA, Opciones.BOTONES, Opciones.VIB_NIVEL, Opciones.VIB_LOGROS },
+                  Opciones.PULSACION_LARGA, Opciones.BOTONES },
                 { Opciones.SENS_STICK, Opciones.SENS_CAMARA, Opciones.ZONA_STICK },
+                { Opciones.VIB_JUEGO, Opciones.VIB_NIVEL, Opciones.VIB_LOGROS },
                 { Opciones.AHORRO, Opciones.MEMORIA, Opciones.NUCLEOS, Opciones.SOSTENIDO } };
         Button resetSec = boton("↺  Restablecer esta sección", false);
         resetSec.setOnClickListener(v -> {
@@ -752,18 +775,7 @@ public class Launcher extends Activity {
     }
 
     private void mostrarLogros() {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        l.setPadding(dp(20), dp(14), dp(20), dp(8));
-        Logros.rellenar(this, l, TEXTO, TENUE, ACENTO);
-        ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(TARJETA);
-        sv.addView(l);
-        new AlertDialog.Builder(this)
-                .setTitle("Logros")
-                .setView(sv)
-                .setPositiveButton("Cerrar", null)
-                .show();
+        Logros.dialogo(this, Color.rgb(24, 18, 22), TEXTO, TENUE, ACENTO);
     }
 
     // ------------------------------------------------------------------ mando: navegación explícita
@@ -789,10 +801,29 @@ public class Launcher extends Activity {
         if (v == null) return;
         v.requestFocusFromTouch();
         v.requestFocus();
+        if (scOpciones != null && dentro(v, opciones)) mostrarEntero(v);
+    }
+    /** a new section starts at its top */
+    private void arriba() { if (scOpciones != null) { scOpciones.scrollTo(0, 0); scOpciones.post(() -> scOpciones.scrollTo(0, 0)); } }
+    /** Controller focus in the options column: scroll so the item and the text above it (its title,
+     *  the card heading) are on screen, not just the focused view's own rectangle. */
+    private void mostrarEntero(View v) {
+        scOpciones.post(() -> {
+            android.graphics.Rect r = new android.graphics.Rect();
+            v.getDrawingRect(r);
+            opciones.offsetDescendantRectToMyCoords(v, r);
+            java.util.List<View> c = new java.util.ArrayList<>();
+            enfocables(opciones, c);
+            boolean primero = !c.isEmpty() && filaDe(c.get(0)).contains(v);
+            int top = primero ? 0 : r.top - dp(96), bottom = r.bottom + dp(48);
+            int y = scOpciones.getScrollY(), h = scOpciones.getHeight();
+            if (top < y) scOpciones.smoothScrollTo(0, Math.max(0, top));
+            else if (bottom > y + h) scOpciones.smoothScrollTo(0, Math.max(0, bottom - h));
+        });
     }
     private void irSeccion(int k, boolean foco) {
         k = Math.max(0, Math.min(PESTANAS.length - 1, k));
-        if (k != pestana) { pestana = k; construirOpciones(); }
+        if (k != pestana) { pestana = k; construirOpciones(); arriba(); }
         if (foco) enfocar(pestanas.getChildAt(pestana));
     }
 
