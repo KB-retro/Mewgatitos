@@ -1,3 +1,4 @@
 0x140B8FF30  # tinfl_decompress -> runtime/src/hle_libs.c
 0x140A24760  # DXT5 image compressor -> runtime/src/hle_libs.c
 0x1401F1EB0  # find DebugConsole component -> runtime/src/trucos.c (creates it for the cheats menu)
+0x140034ED0  # ability sound event (name) -> runtime/src/sdl_bridge.c haptics (device vibration on combat sounds)

@@ -160,6 +160,10 @@ void w64_trucos_tick(void)
     if (!enabled()) return;
     static unsigned fr;
     if (console_ok(g_console)) mute(g_console);
+    { static int auto_done; const char *a = getenv("W64_TRUCOS_AUTO");          /* debug: one command at start */
+      if (a && !auto_done && console_ok(g_console)) { auto_done = 1; char l[96]; snprintf(l, sizeof l, "%s", a);
+        for (char *p = l; *p; p++) if (*p == '+') *p = ' ';                    /* '+' = space */
+        w64_truco(l); } }
     if ((++fr % 30) == 0) snapshot_names(g_console);
     char q[8][96];
     int n;

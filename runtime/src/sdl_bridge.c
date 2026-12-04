@@ -113,7 +113,7 @@ static int g_haptic_hits;
 static void haptic_from_audio(const float *f, int n, int ch)
 {
     static int on = -1;
-    if (on < 0) { const char *e = getenv("W64_RUMBLE"); on = e ? atoi(e) != 0 : 0; }
+    if (on < 0) { const char *e = getenv("W64_HAPTIC_AUDIO"); on = e ? atoi(e) != 0 : 0; }   /* off: it follows the music beat */
     if (!on || ch <= 0 || n < ch) return;
     static float lp, slow = 0.002f;
     static uint64_t last;
@@ -144,6 +144,43 @@ static void haptic_from_audio(const float *f, int n, int ch)
     slow += (fast > slow ? 0.05f : 0.02f) * (fast - slow);
 }
 
+/* Combat sounds: 0x140034ED0(ability, std::string event) plays the sound event of an ability (attacks,
+ * spells, hits; reached from Ability::QueueSoundEvent and one direct caller, dispatch kept in
+ * config/keep_dispatch.txt). Every such event gives a short device vibration; the event name picks
+ * the strength (heavier for hits / explosions / deaths). W64_RUMBLE=0 turns it off. */
+void L_000140034ED0(CPU *c);
+static int g_ability_sounds;
+static void ovr_ability_sound(CPU *c)
+{
+    char nm[96] = "";
+    uint64_t sp = c->rdx;
+    if (sp) {
+        uint64_t len = rd64(sp + 0x10), cap = rd64(sp + 0x18), p = cap > 15 ? rd64(sp) : sp;
+        if (len < sizeof nm && p) { memcpy(nm, (const void *)(uintptr_t)p, (size_t)len); nm[len] = 0; }
+    }
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("W64_RUMBLE"); on = e ? atoi(e) != 0 : 0; }
+    g_ability_sounds++;
+    static int k;
+    if (k++ < 40 || getenv("W64_HAPTIC_LOG")) w64_log("[haptic] ability sound '%s'", nm);
+    if (on) {
+        char lo[96];
+        size_t i = 0;
+        for (; nm[i] && i < sizeof lo - 1; i++) lo[i] = (char)((nm[i] >= 'A' && nm[i] <= 'Z') ? nm[i] + 32 : nm[i]);
+        lo[i] = 0;
+        int amp = 150, ms = 70;
+        if (strstr(lo, "hit") || strstr(lo, "impact") || strstr(lo, "explo") || strstr(lo, "death") || strstr(lo, "die")
+            || strstr(lo, "crit") || strstr(lo, "smash") || strstr(lo, "slam") || strstr(lo, "punch") || strstr(lo, "boom"))
+            { amp = 230; ms = 110; }
+        w64_device_rumble(amp, ms);
+    }
+    L_000140034ED0(c);
+}
+__attribute__((constructor)) static void haptic_init(void)
+{
+    w64_add_override(0x140034ED0ull, ovr_ability_sound, "Ability sound event (haptics)");
+}
+
 /* Audio level probe: peak/RMS of what the game feeds its stream, logged every 10 s, so a
  * device run shows real (non-silent) audio without anyone listening. */
 static void SDL_PutAudioStreamData_(CPU *c)
@@ -161,10 +198,13 @@ static void SDL_PutAudioStreamData_(CPU *c)
         for (int i = 0; i < n; i++) { float a = f[i] < 0 ? -f[i] : f[i]; if (a > peak) peak = a; sum2 += (double)f[i] * f[i]; }
         frames += (uint64_t)n;
         haptic_from_audio(f, n, in.channels);
+        { static FILE *dump; static int tried;                                   /* debug: raw f32 to a file */
+          if (!tried) { tried = 1; const char *p = getenv("W64_AUDIO_DUMP"); if (p) dump = fopen(p, "wb"); }
+          if (dump) fwrite(f, 4, (size_t)n, dump); }
     }
     uint64_t now = SDL_GetTicksNS();
     if (now - last_ns > 10000000000ull && frames) {
-        w64_log("[audio] level: peak %.3f rms %.4f over %llu samples, haptic hits %d", peak, frames ? sqrt(sum2 / (double)frames) : 0.0, (unsigned long long)frames, g_haptic_hits);
+        w64_log("[audio] level: peak %.3f rms %.4f over %llu samples, haptic hits %d, ability sounds %d", peak, frames ? sqrt(sum2 / (double)frames) : 0.0, (unsigned long long)frames, g_haptic_hits, g_ability_sounds);
         last_ns = now; peak = 0; sum2 = 0; frames = 0;
     }
     RET(SDL_PutAudioStreamData(s, buf, len));
