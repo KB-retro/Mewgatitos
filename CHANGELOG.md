@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.8.5
+- Menú rápido adaptable a cualquier pantalla (4:3, 16:10, 16:9, 19.5:9, 20:9, 21:9…): mide el área real (sin
+  la cámara frontal), elige cuántas acciones caben por fila (filas equilibradas, 7 → 4 + 3), pone los ajustes
+  en dos columnas cuando hay sitio y escala todo para que el panel quepa entero en la altura sin desplazarse.
+  Acciones como fichas (icono sobre el nombre), botón ✕ para el táctil, el chip de logros abre la lista y una
+  línea de ayuda con los botones del mando. Se rehace solo si cambia el tamaño de la ventana.
+- Mando en el menú con ajustes en dos columnas: ◀ ▶ pasa de un ajuste a otro, Ⓐ entra en el ajuste y ◀ ▶ lo
+  cambia (Ⓐ o Ⓑ para salir; arriba/abajo también).
+- Botón del menú rápido en pantalla (☰) para jugar solo con el táctil: aparece cuando no hay ningún mando
+  (se esconde y aparece al conectar o quitar uno), en la franja negra izquierda en móviles alargados, en la
+  franja de arriba en 4:3 / 16:10 y en la esquina superior izquierda en 16:9; se puede arrastrar y recuerda el
+  sitio. Opción en Táctil → Botones en pantalla: Automático (sin mando) / Siempre / Nunca.
+- Táctil:
+  - el asistente de confirmación «Normal (5 mm)» que venía por defecto atraía al toque anterior los toques en
+    la casilla o el botón de al lado (los toques caían donde no se tocaba); ahora por defecto es «Suave (3 mm)»
+    y se migra quien lo tenía en Normal;
+  - si se perdía el levantar de un dedo, el contador de dedos se quedaba alto y dejaban de funcionar el
+    pellizco y el toque con dos dedos; se recalcula con lo que ve SDL en cada toque nuevo;
+  - un levantar pendiente de tragar (clic derecho con dos dedos o pulsación larga) ya no se come el soltar
+    del toque siguiente (el botón se quedaba pulsado y arrastraba);
+  - dos dedos: el gesto es o pellizco (zoom) o arrastre (cámara) según lo que se mueva primero; antes
+    hacía las dos cosas a la vez y la cámara se deslizaba al hacer zoom, y la cámara ya no salta al empezar.
+
 ## 0.8.4
 - Vibración en consolas (RG477M y demás Anbernic, Retroid, AYN/Odin, Ayaneo…): su motor de masa giratoria no
   llega a moverse con pulsos de 60-110 ms (el del móvil sí); el de los logros (220 ms) se nota. En esas

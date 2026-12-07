@@ -454,13 +454,15 @@ public class Launcher extends Activity {
                 LinearLayout ctrl = seccion("Precisión");
                 selector(ctrl, "Zona muerta del toque", Opciones.ZONA_NOMBRES, Opciones.ZONA_MUERTA);
                 selector(ctrl, "Asistente de confirmación", Opciones.ASISTENTE_NOMBRES, Opciones.ASISTENTE);
-                nota(ctrl, "El segundo toque para confirmar un movimiento cae en la casilla del primero si está cerca.");
+                nota(ctrl, "El segundo toque para confirmar un movimiento cae en la casilla del primero si está muy cerca. Si los toques acaban en un sitio que no es el que tocas, bájalo o desactívalo.");
                 LinearLayout ges = seccion("Gestos");
                 casilla(ges, "Pellizcar con dos dedos = zoom", Opciones.GESTO_ZOOM);
                 casilla(ges, "Arrastrar con dos dedos = mover la cámara", Opciones.GESTO_CAMARA);
                 casilla(ges, "Mantener pulsado = clic derecho", Opciones.PULSACION_LARGA);
                 nota(ges, "Tocar con dos dedos sin moverlos sigue siendo clic derecho.");
                 LinearLayout bot = seccion("Botones en pantalla");
+                selector(bot, "Botón del menú rápido", Opciones.BOTON_MENU_NOMBRES, Opciones.BOTON_MENU);
+                nota(bot, "Un botón pequeño en una esquina abre el menú rápido. En automático solo aparece si no hay mando; se puede arrastrar a otro sitio.");
                 casilla(bot, "Mostrar botones: clic derecho, vista táctica y terminar turno", Opciones.BOTONES);
                 nota(bot, "«Terminar turno» usa la tecla F8, que se asigna sola en los controles del juego.");
                 break;
@@ -507,7 +509,7 @@ public class Launcher extends Activity {
                 { Opciones.RES, Opciones.FPS, Opciones.FILTRO, Opciones.FILTRO_FUERZA, Opciones.TEXTURAS, Opciones.VECTORES, Opciones.AA,
                   Opciones.RUIDO, Opciones.VINETA, Opciones.ESCALA_TEXTOS, Opciones.ESCALA_BARRA },
                 { Opciones.ZONA_MUERTA, Opciones.ASISTENTE, Opciones.GESTO_ZOOM, Opciones.GESTO_CAMARA,
-                  Opciones.PULSACION_LARGA, Opciones.BOTONES },
+                  Opciones.PULSACION_LARGA, Opciones.BOTON_MENU, Opciones.BOTONES },
                 { Opciones.SENS_STICK, Opciones.SENS_CAMARA, Opciones.ZONA_STICK },
                 { Opciones.VIB_JUEGO, Opciones.VIB_NIVEL, Opciones.VIB_LOGROS },
                 { Opciones.AHORRO, Opciones.MEMORIA, Opciones.NUCLEOS, Opciones.SOSTENIDO } };

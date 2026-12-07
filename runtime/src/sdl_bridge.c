@@ -462,16 +462,24 @@ static void two_motion(SDL_WindowID win)
     SDL_Window *w = SDL_GetWindowFromID(win);
     if (w) SDL_GetWindowSize(w, &ww, &wh);
     float slop = g_slop > 0 ? g_slop : ww * 0.02f;
-    if (!g_gest) {
-        if (fabsf(d - g_d0) > slop * 1.5f || dist2(mx, my, g_mx0, g_my0) > slop * slop * 2.25f) {
-            g_gest = 1; g_dlast = d;
-            w64_log("[touch] two-finger gesture");
-        } else return;
-    }
     static int zoom = -1, pan = -1;
     if (zoom < 0) { zoom = env_on("W64_TOUCH_ZOOM", 1); pan = env_on("W64_TOUCH_PAN", 0); }
+    /* the gesture is either a pinch (zoom) or a drag (camera), decided once by what moved first:
+     * a pinch also shifts its midpoint a little and a drag changes the spacing a little, and doing
+     * both made the camera slide while zooming */
+    if (!g_gest) {
+        float dz = fabsf(d - g_d0), dm = sqrtf(dist2(mx, my, g_mx0, g_my0));
+        if (dz > slop * 1.5f && (dz > dm || !pan)) g_gest = 1;
+        else if (dm > slop * 1.5f && (pan || !zoom)) g_gest = 2;
+        else if (dz > slop * 1.5f) g_gest = 1;
+        else return;
+        g_dlast = d;
+        if (g_gest == 2) { g_mx0 = mx; g_my0 = my; }          /* the camera starts from here, no jump */
+        w64_log("[touch] two-finger %s", g_gest == 1 ? "pinch (zoom)" : "drag (camera)");
+    }
+    int do_zoom = zoom && g_gest == 1, do_pan = pan && g_gest == 2;
     float step = ww * 0.07f;
-    while (zoom && fabsf(d - g_dlast) >= step) {
+    while (do_zoom && fabsf(d - g_dlast) >= step) {
         float dir = d > g_dlast ? 1.0f : -1.0f;
         g_dlast += dir * step;
         SDL_Event m;
@@ -485,7 +493,7 @@ static void two_motion(SDL_WindowID win)
         q_motion_at(mx, my, win, 0);
         q_push(&m);
     }
-    if (pan) {
+    if (do_pan) {
         void w64_vpad_stick(float, float);
         float r = ww * 0.12f;
         w64_vpad_stick(-(mx - g_mx0) / r, -(my - g_my0) / r);
@@ -511,7 +519,19 @@ static int touch_filter(SDL_Event *e)      /* 1 = deliver e, 0 = swallow */
 static int touch_filter_inner(SDL_Event *e)
 {
     switch (e->type) {
-    case SDL_EVENT_FINGER_DOWN:
+    case SDL_EVENT_FINGER_DOWN: {
+        /* SDL sends the emulated mouse press before the finger event. A lost finger-up (a view drawn
+         * over the game took the rest of the touch) left the count high: then pinch and two-finger tap
+         * stopped working. When SDL sees only this finger, start the count over. */
+        int n = 0;
+        SDL_Finger **fl = SDL_GetTouchFingers(e->tfinger.touchID, &n);
+        if (fl) SDL_free(fl);
+        if (n == 1 && (g_fingers || g_two)) {
+            w64_log("[touch] finger count resync (%d stale)", g_fingers);
+            g_fingers = 0; g_two = 0; g_gest = 0;
+            memset(g_f, 0, sizeof g_f);
+            if (g_panned) { void w64_vpad_stick(float, float); w64_vpad_stick(0, 0); g_panned = 0; }
+        }
         g_fingers++;
         finger_set(e, 1);
         if (g_fingers == 2 && g_has_pending) {
@@ -522,6 +542,7 @@ static int touch_filter_inner(SDL_Event *e)
             g_dlast = g_d0;
         }
         return 1;
+    }
     case SDL_EVENT_FINGER_MOTION:
         finger_set(e, 1);
         if (g_two && g_fingers >= 2) two_motion(e->tfinger.windowID);
@@ -559,6 +580,9 @@ static int touch_filter_inner(SDL_Event *e)
         if (e->button.which == SDL_TOUCH_MOUSEID && e->button.button == SDL_BUTTON_LEFT) {
             if (g_two) return 0;
             touch_cfg(e);
+            /* a new press means the previous finger is up: a release still waiting to be swallowed
+             * (its up event was lost) would eat this tap's release and leave the button held */
+            g_swallow_left_up = 0; g_armed = 0;
             uint64_t now = SDL_GetTicksNS();
             g_down_x = e->button.x; g_down_y = e->button.y;
             g_snapped = 0;

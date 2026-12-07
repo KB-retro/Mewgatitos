@@ -120,6 +120,10 @@ final class UiMando {
      * the value steps forward. Calls al.accept(index) on every change.
      */
     static LinearLayout ciclo(Context c, String[] valores, int sel, int texto, int fondo, IntConsumer al) {
+        return ciclo(c, valores, sel, texto, fondo, al, 40, 0);
+    }
+    /** alto: height in dp; letra: value text size in dp (0 = 14 sp, follows the system font size) */
+    static LinearLayout ciclo(Context c, String[] valores, int sel, int texto, int fondo, IntConsumer al, float alto, float letra) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.HORIZONTAL);
         l.setGravity(Gravity.CENTER_VERTICAL);
@@ -131,7 +135,7 @@ final class UiMando {
         TextView izq = flecha(c, "◀", texto), der = flecha(c, "▶", texto);
         TextView val = new TextView(c);
         val.setTextColor(texto);
-        val.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        if (letra > 0) val.setTextSize(TypedValue.COMPLEX_UNIT_DIP, letra); else val.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         val.setTypeface(Typeface.DEFAULT_BOLD);
         val.setGravity(Gravity.CENTER);
         val.setSingleLine(true);
@@ -149,9 +153,10 @@ final class UiMando {
         izq.setOnClickListener(v -> paso.accept(-1));
         der.setOnClickListener(v -> paso.accept(1));
         val.setOnClickListener(v -> paso.accept(1));
-        l.addView(izq, new LinearLayout.LayoutParams(dp(c, 34), dp(c, 40)));
-        l.addView(val, new LinearLayout.LayoutParams(0, dp(c, 40), 1f));
-        l.addView(der, new LinearLayout.LayoutParams(dp(c, 34), dp(c, 40)));
+        int h = dp(c, alto), fw = dp(c, Math.max(26, alto * 0.85f));
+        l.addView(izq, new LinearLayout.LayoutParams(fw, h));
+        l.addView(val, new LinearLayout.LayoutParams(0, h, 1f));
+        l.addView(der, new LinearLayout.LayoutParams(fw, h));
         l.setClickable(true);
         l.setOnClickListener(v -> paso.accept(1));
         l.setOnKeyListener((v, k, e) -> {

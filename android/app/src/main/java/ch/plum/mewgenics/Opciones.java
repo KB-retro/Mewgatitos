@@ -20,6 +20,9 @@ final class Opciones {
     static final String NUCLEOS = "nucleos_rapidos", SOSTENIDO = "rendimiento_sostenido";
     static final String IDIOMA = "idioma";
     static final String CONTADOR_FPS = "contador_fps", BOTON_ATRAS = "boton_atras";
+    /** on-screen quick-menu button: 0 = when no controller is connected, 1 = always, 2 = never */
+    static final String BOTON_MENU = "boton_menu";
+    static final String[] BOTON_MENU_NOMBRES = { "Automático (sin mando)", "Siempre", "Nunca" };
     static final String SENS_STICK = "sens_stick", SENS_CAMARA = "sens_camara", ZONA_STICK = "zona_stick";
     static final String VIB_NIVEL = "vib_nivel", VIB_LOGROS = "vib_logros", VIB_JUEGO = "vib_juego";
     /** the original game fits its picture into 16:9 with black bars; off = the picture takes the screen's shape */
@@ -140,6 +143,13 @@ final class Opciones {
         SharedPreferences p = prefs(c);
         if (sAlargada == null) sAlargada = pantallaAlargada(c);
         if (p.getBoolean(CONFIGURADO, false)) {
+            // 0.8.5: the confirm assist "Normal (5 mm)" pulled taps on a neighbouring tile or button onto
+            // the previous tap; the default is now "Suave (3 mm)"
+            if (!p.getBoolean("asistente_085", false)) {
+                SharedPreferences.Editor e = p.edit().putBoolean("asistente_085", true);
+                if (p.getInt(ASISTENTE, 1) == 2) e.putInt(ASISTENTE, 1);
+                e.apply();
+            }
             // 0.7.9: the LCD filter (index 7) is gone and "TV retro" moved from 8 to 7; the aspect options
             // are gone too (the game letterboxes itself)
             if (!p.getBoolean("filtro_079", false)) {
@@ -211,14 +221,14 @@ final class Opciones {
         m.put(SENS_STICK, 2); m.put(SENS_CAMARA, 2); m.put(ZONA_STICK, 0);
         m.put(VIB_NIVEL, 0); m.put(VIB_LOGROS, true); m.put(VIB_JUEGO, 2);
         m.put(SIN_FRANJAS, !(sAlargada != null && sAlargada)); m.put(SALTAR_INTRO, true); m.put(TRUCOS, true);
-        m.put(GESTO_ZOOM, true); m.put(GESTO_CAMARA, true); m.put(BOTONES, false);
+        m.put(GESTO_ZOOM, true); m.put(GESTO_CAMARA, true); m.put(BOTONES, false); m.put(BOTON_MENU, 0);
         m.put(AHORRO, 0); m.put(MEMORIA, 0);
         m.put(FPS, 2);                          // 60
         m.put(TEXTURAS, 0); m.put(VECTORES, 0); m.put(AA, 0);
         m.put(RUIDO, 0); m.put(VINETA, 0); m.put(ESCALA_TEXTOS, 0); m.put(ESCALA_BARRA, 0);
         m.put(FILTRO, mtk ? 1 : 0);             // sharpen makes up for the lower resolution
         m.put(FILTRO_FUERZA, 40);
-        m.put(ZONA_MUERTA, 1); m.put(ASISTENTE, 2); m.put(PULSACION_LARGA, false); m.put(VIBRACION, false);
+        m.put(ZONA_MUERTA, 1); m.put(ASISTENTE, 1); m.put(PULSACION_LARGA, false); m.put(VIBRACION, false);
         m.put(NUCLEOS, mtk); m.put(SOSTENIDO, false);
         return m;
     }

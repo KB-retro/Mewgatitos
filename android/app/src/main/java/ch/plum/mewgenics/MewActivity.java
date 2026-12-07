@@ -205,6 +205,13 @@ public class MewActivity extends SDLActivity {
         if (mLayout != null) mLayout.addView(banner, lpb);
 
         if (Opciones.flag(this, Opciones.BOTONES)) crearBotones();
+        crearBotonMenu();
+        if (mLayout != null) {
+            mLayout.addOnLayoutChangeListener((v, l, t, r, bo, ol, ot, or, ob) -> {
+                if (r - l != or - ol || bo - t != ob - ot) ui.post(this::alCambiarTamano);
+            });
+            mLayout.post(this::actualizarBotonMenu);
+        }
 
         // Android 13+: the back gesture/button can arrive as a back callback instead of a key event
         if (Build.VERSION.SDK_INT >= 33) {
@@ -361,6 +368,16 @@ public class MewActivity extends SDLActivity {
         if (mSurface != null) aplicarEnVivo();
         ui.removeCallbacks(tickLogros);
         ui.postDelayed(tickLogros, 1000);
+        actualizarBotonMenu();                                   // the option may have changed in the launcher
+    }
+
+    @Override protected void onDestroy() {
+        if (oyenteMandos != null) {
+            android.hardware.input.InputManager im = (android.hardware.input.InputManager) getSystemService(INPUT_SERVICE);
+            if (im != null) im.unregisterInputDeviceListener(oyenteMandos);
+            oyenteMandos = null;
+        }
+        super.onDestroy();
     }
 
     @Override protected void onPause() {
@@ -490,7 +507,8 @@ public class MewActivity extends SDLActivity {
         if (now - ultimoToggle < 300) return;                   // key event + back callback of one press
         ultimoToggle = now;
         boolean ver = menu == null || menu.getVisibility() != View.VISIBLE;
-        if (ver && menu != null && menuConTrucos != Opciones.flag(this, Opciones.TRUCOS)) {
+        if (ver && menu != null && (menuConTrucos != Opciones.flag(this, Opciones.TRUCOS)
+                || menuAncho != mLayout.getWidth() || menuAlto != mLayout.getHeight())) {
             mLayout.removeView(menu);                           // the option changed in the launcher: rebuild
             menu = null;
         }
@@ -498,6 +516,7 @@ public class MewActivity extends SDLActivity {
         if (menu == null) return;
         menu.setVisibility(ver ? View.VISIBLE : View.GONE);
         pausar(ver);
+        actualizarBotonMenu();
         if (!ver) { UiMando.terminarEdicion(); UiMando.marcar(null); }
         if (ver) {
             menu.bringToFront();
@@ -554,6 +573,7 @@ public class MewActivity extends SDLActivity {
         UiMando.terminarEdicion();
         UiMando.marcar(null);
         if (menu != null && menu.getVisibility() == View.VISIBLE) { menu.setVisibility(View.GONE); pausar(false); }
+        actualizarBotonMenu();
     }
 
     private static final int TEXTO = Color.rgb(236, 232, 242), ACENTO = Color.rgb(255, 196, 92),
@@ -615,35 +635,33 @@ public class MewActivity extends SDLActivity {
         f.setOrientation(LinearLayout.HORIZONTAL);
         f.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(top);
+        lp.topMargin = px(top);
         padre.addView(f, lp);
         return f;
     }
     private Button primerBoton;
-    private Button accion(LinearLayout f, String t, boolean principal, View.OnClickListener l) {
-        Button b = boton(t, principal);
-        b.setSingleLine(true);
+    /** An action tile of the quick menu: a big icon over its name. */
+    private Button accion(LinearLayout f, String icono, String nombre, View.OnClickListener l) {
+        Button b = boton("", false);
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
+        sb.append(icono);
+        sb.setSpan(new android.text.style.RelativeSizeSpan(1.35f), 0, icono.length(), 0);
+        sb.append("\n").append(nombre);
+        b.setText(sb);
+        b.setMaxLines(2);
         b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        b.setGravity(Gravity.CENTER);
+        b.setLineSpacing(0, 0.95f);
+        b.setMinHeight(0); b.setMinimumHeight(0); b.setMinWidth(0); b.setMinimumWidth(0);
         if (primerBoton == null) primerBoton = b;
         resaltarFoco(b);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        b.setPadding(dp(6), dp(10), dp(6), dp(10));
+        b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13 * esc);
+        b.setPadding(px(4), px(4), px(4), px(4));
         b.setOnClickListener(l);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(52), 1f);
-        lp.leftMargin = dp(4); lp.rightMargin = dp(4);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, px(58), 1f);
+        lp.leftMargin = px(4); lp.rightMargin = px(4);
         f.addView(b, lp);
         return b;
-    }
-    private LinearLayout celda(LinearLayout f, String titulo) {
-        LinearLayout c = new LinearLayout(this);
-        c.setOrientation(LinearLayout.VERTICAL);
-        TextView t = etiqueta(titulo);
-        t.setPadding(0, 0, 0, dp(2));
-        c.addView(t);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp.leftMargin = dp(6); lp.rightMargin = dp(6);
-        f.addView(c, lp);
-        return c;
     }
 
     private void resaltarFoco(View v) { UiMando.foco(v, 12); }
@@ -677,8 +695,8 @@ public class MewActivity extends SDLActivity {
         if (f == null) return;
         if (UiMando.marcado != f) { seleccionar(selR, selC); return; }   // first press: show where we are
         if (UiMando.editando == f) {                            // editing a selector: left/right change it
-            if (d == View.FOCUS_LEFT || d == View.FOCUS_RIGHT) UiMando.pasar(f, d == View.FOCUS_RIGHT ? 1 : -1);
-            return;
+            if (d == View.FOCUS_LEFT || d == View.FOCUS_RIGHT) { UiMando.pasar(f, d == View.FOCUS_RIGHT ? 1 : -1); return; }
+            UiMando.terminarEdicion();                          // up/down: done with it, move on
         }
         java.util.List<View> fila = rejilla.get(selR);
         // a setting row (one "◀ value ▶" selector): left/right change the value straight away
@@ -704,21 +722,67 @@ public class MewActivity extends SDLActivity {
         View v = seleccionado();
         if (v == null) return;
         if (UiMando.marcado != v) { seleccionar(selR, selC); return; }
-        if (UiMando.esSelector(v)) UiMando.paso(v, 1);            // A on a setting: next value
+        // A on a setting: alone in its row (left/right already change it) the next value; side by side
+        // with another one (left/right move between them) A starts / ends changing it with left/right
+        if (UiMando.esSelector(v)) {
+            if (rejilla.get(selR).size() > 1) UiMando.alternarEdicion(v);
+            else UiMando.paso(v, 1);
+        }
         else v.performClick();
     }
+
+    /** Area for overlays in px: left, top, right, bottom cutout insets, then the layout's width and height. */
+    private int[] area() {
+        DisplayMetrics d = getResources().getDisplayMetrics();
+        int w = mLayout != null && mLayout.getWidth() > 0 ? mLayout.getWidth() : d.widthPixels;
+        int h = mLayout != null && mLayout.getHeight() > 0 ? mLayout.getHeight() : d.heightPixels;
+        int l = 0, t = 0, r = 0, b = 0;
+        if (Build.VERSION.SDK_INT >= 28 && mLayout != null && mLayout.getRootWindowInsets() != null) {
+            android.view.DisplayCutout dc = mLayout.getRootWindowInsets().getDisplayCutout();
+            if (dc != null) { l = dc.getSafeInsetLeft(); t = dc.getSafeInsetTop(); r = dc.getSafeInsetRight(); b = dc.getSafeInsetBottom(); }
+        }
+        return new int[] { l, t, r, b, w, h };
+    }
+
+    /** Quick-menu scale: every size in the menu is dp * esc, chosen so the whole panel fits the height. */
+    private float esc = 1f;
+    private int px(float dpv) { return dp(dpv * esc); }
+    private int menuAncho, menuAlto;                            // layout size the menu was built for
 
     private void construirMenu() {
         if (mLayout == null) return;
         primerBoton = null;
         rejilla.clear();
-        DisplayMetrics dmx = getResources().getDisplayMetrics();
-        float anchoDp = dmx.widthPixels / dmx.density;
-        int ancho = (int) Math.min(dmx.widthPixels * 0.94f, dp(860));
-        int porFila = anchoDp >= 760 ? 6 : 3;                  // 6 actions per row on wide screens, 3 on 4:3
+        int[] a = area();
+        menuAncho = a[4]; menuAlto = a[5];
+        float den = getResources().getDisplayMetrics().density;
+        float wDp = (a[4] - a[0] - a[2]) / den, hDp = (a[5] - a[1] - a[3]) / den;
+
+        boolean trucos = Opciones.flag(this, Opciones.TRUCOS);
+        menuConTrucos = trucos;
+        String[][] nombres = trucos
+                ? new String[][] { { "▶", "Continuar" }, { "⏸", "Menú del juego" }, { "🏆", "Logros" }, { "🎲", "Trucos" },
+                                   { "💾", "Copia" }, { "🏠", "Lanzador" }, { "✕", "Salir" } }
+                : new String[][] { { "▶", "Continuar" }, { "⏸", "Menú del juego" }, { "🏆", "Logros" },
+                                   { "💾", "Copia" }, { "🏠", "Lanzador" }, { "✕", "Salir" } };
+        int n = nombres.length;
+
+        // ---- layout for this screen: panel width, action tiles per row, setting columns, then the scale
+        // that makes the panel fit the height (4:3 handhelds, 16:9 / 16:10 tablets, 19.5:9 - 21:9 phones)
+        float panelDp = Math.max(280, Math.min(wDp - 24, 900));
+        int columnas = panelDp >= 560 ? 2 : 1;
+        int caben = Math.max(3, (int) ((panelDp - 36) / 112f));
+        int filas = (n + caben - 1) / caben;
+        int porFila = (n + filas - 1) / filas;                  // balanced rows: 7 -> 4 + 3, never 6 + 1
+        int filasAjustes = (6 + columnas - 1) / columnas;
+        float necesita = 30 + 44 + filas * 66 + 20 + filasAjustes * 50 + 46;   // dp at scale 1
+        esc = Math.max(0.72f, Math.min(1.15f, (hDp - 20) / necesita));
+        if (esc * 112 * Math.min(porFila, n) > panelDp - 36) esc = Math.min(esc, (panelDp - 36) / (112f * porFila) * 1.08f);
+        esc = Math.max(0.72f, esc);
 
         menu = new FrameLayout(this);
         menu.setBackgroundColor(Color.argb(170, 0, 0, 0));
+        menu.setPadding(a[0], a[1], a[2], a[3]);               // stay clear of the camera cutout
         menu.setClickable(true);                                // the game gets no touches while it is open
         menu.setOnClickListener(v -> alternarMenu());           // tap outside the panel: close
 
@@ -726,42 +790,55 @@ public class MewActivity extends SDLActivity {
         p.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[] { Color.argb(250, 44, 32, 30), Color.argb(250, 22, 16, 20) });
-        g.setCornerRadius(dp(20));
+        g.setCornerRadius(px(20));
         g.setStroke(dp(2), Color.argb(160, 255, 170, 80));
         p.setBackground(g);
-        p.setPadding(dp(18), dp(14), dp(18), dp(16));
+        p.setPadding(px(18), px(12), px(18), px(12));
         p.setClickable(true);                                   // taps on the panel do not close it
 
+        // ---- header: title, achievements chip, close
         LinearLayout cab = new LinearLayout(this);
         cab.setOrientation(LinearLayout.HORIZONTAL);
         cab.setGravity(Gravity.CENTER_VERTICAL);
-        cab.setPadding(dp(4), 0, dp(4), dp(6));
+        cab.setPadding(px(4), 0, 0, px(4));
         TextView t = new TextView(this);
         t.setText("🐾  Pausa");
         t.setTextColor(ACENTO);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 21 * esc);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setShadowLayer(dp(4), 0, dp(1), Color.BLACK);
+        t.setSingleLine(true);
         cab.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView chip = new TextView(this);                    // achievements so far, at a glance
+        TextView chip = new TextView(this);                    // achievements so far, at a glance (tap: the list)
         chip.setText("🏆  " + Logros.resumen(this));
         chip.setTextColor(TEXTO);
-        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        chip.setPadding(dp(12), dp(5), dp(12), dp(5));
+        chip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13 * esc);
+        chip.setSingleLine(true);
+        chip.setPadding(px(12), px(5), px(12), px(5));
         GradientDrawable gc = new GradientDrawable();
         gc.setColor(Color.argb(255, 74, 52, 28));
-        gc.setCornerRadius(dp(14));
+        gc.setCornerRadius(px(14));
         gc.setStroke(dp(1), Color.argb(150, 255, 170, 80));
         chip.setBackground(gc);
+        chip.setOnClickListener(v -> mostrarLogros());
         cab.addView(chip);
+        TextView cerrar = new TextView(this);                  // touch: an obvious way back to the game
+        cerrar.setText("✕");
+        cerrar.setGravity(Gravity.CENTER);
+        cerrar.setTextColor(TEXTO);
+        cerrar.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16 * esc);
+        cerrar.setTypeface(Typeface.DEFAULT_BOLD);
+        GradientDrawable gx = new GradientDrawable();
+        gx.setShape(GradientDrawable.OVAL);
+        gx.setColor(Color.rgb(60, 48, 78));
+        cerrar.setBackground(gx);
+        cerrar.setOnClickListener(v -> alternarMenu());
+        LinearLayout.LayoutParams lpx = new LinearLayout.LayoutParams(px(34), px(34));
+        lpx.leftMargin = px(10);
+        cab.addView(cerrar, lpx);
         p.addView(cab);
 
-        // ---- actions: a grid
-        boolean trucos = Opciones.flag(this, Opciones.TRUCOS);
-        menuConTrucos = trucos;
-        String[] nombres = trucos
-                ? new String[] { "▶  Continuar", "⏸  Menú del juego", "🏆  Logros", "🎲  Trucos", "💾  Copia", "🏠  Lanzador", "✕  Salir" }
-                : new String[] { "▶  Continuar", "⏸  Menú del juego", "🏆  Logros", "💾  Copia", "🏠  Lanzador", "✕  Salir" };
+        // ---- actions: tiles (icon over name), balanced rows
         java.util.List<View.OnClickListener> lista = new java.util.ArrayList<>(java.util.Arrays.asList(
             v -> alternarMenu(),
             v -> { alternarMenu(); enviarEscape(); },
@@ -781,61 +858,89 @@ public class MewActivity extends SDLActivity {
                     .setNegativeButton("Cancelar", null)
                     .show()));
         if (trucos) lista.add(3, v -> mostrarTrucos());
-        View.OnClickListener[] acciones = lista.toArray(new View.OnClickListener[0]);
-        if (trucos) porFila = porFila == 6 ? 7 : 4;             // 7 actions: one row when wide, 4 + 3 on 4:3
         LinearLayout fila = null;
         java.util.List<View> filaVista = null;
-        for (int k = 0; k < nombres.length; k++) {
+        for (int k = 0; k < n; k++) {
             if (k % porFila == 0) {
-                fila = fila(p, k == 0 ? 8 : 8);
+                fila = fila(p, 8);
                 filaVista = new java.util.ArrayList<>();
                 rejilla.add(filaVista);
             }
-            Button b = accion(fila, nombres[k], false, acciones[k]);
+            Button b = accion(fila, nombres[k][0], nombres[k][1], lista.get(k));
             if (k == 0) b.setTextColor(ACENTO);                  // Continuar: highlighted by its text, so the halo shows
             filaVista.add(b);
         }
+        // a short last row keeps the tile width of the full rows
+        if (fila != null) for (int k = n % porFila == 0 ? porFila : n % porFila; k < porFila; k++)
+            fila.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
         View sep = new View(this);
         sep.setBackgroundColor(Color.argb(60, 255, 200, 140));
         LinearLayout.LayoutParams lps = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
-        lps.topMargin = dp(14); lps.bottomMargin = dp(6);
+        lps.topMargin = px(12); lps.bottomMargin = px(4);
         p.addView(sep, lps);
 
-        // ---- settings: one per row, name on the left, a wide selector on the right
+        // ---- settings: a grid of "name  ◀ value ▶" cells, two columns when there is room
         int fondoSel = Color.rgb(52, 42, 66);
-        ajuste(p, "Filtro", UiMando.ciclo(this, Opciones.FILTRO_NOMBRES,
+        java.util.List<Object[]> ajustes = new java.util.ArrayList<>();
+        ajustes.add(new Object[] { "Filtro", UiMando.ciclo(this, Opciones.FILTRO_NOMBRES,
                 Opciones.clamp(Opciones.get(this, Opciones.FILTRO), Opciones.FILTRO_NOMBRES.length), TEXTO, fondoSel, pos -> {
             Opciones.prefs(this).edit().putInt(Opciones.FILTRO, pos).apply();
             aplicarEnVivo();
-        }));
-        ajuste(p, "Intensidad", UiMando.ciclo(this, UiMando.porcentajes(),
+        }, 38 * esc, 13.5f * esc) });
+        ajustes.add(new Object[] { "Intensidad", UiMando.ciclo(this, UiMando.porcentajes(),
                 Math.round(Opciones.get(this, Opciones.FILTRO_FUERZA) / 10f), TEXTO, fondoSel, pos -> {
             Opciones.prefs(this).edit().putInt(Opciones.FILTRO_FUERZA, pos * 10).apply();
             aplicarEnVivo();
-        }));
-        ajuste(p, "Límite de FPS", UiMando.ciclo(this, Opciones.FPS_NOMBRES,
+        }, 38 * esc, 13.5f * esc) });
+        ajustes.add(new Object[] { "Límite de FPS", UiMando.ciclo(this, Opciones.FPS_NOMBRES,
                 Opciones.clamp(Opciones.get(this, Opciones.FPS), Opciones.FPS_NOMBRES.length), TEXTO, fondoSel, pos -> {
             Opciones.prefs(this).edit().putInt(Opciones.FPS, pos).apply();
             aplicarEnVivo();
-        }));
-        ajuste(p, "Vibración del juego", UiMando.ciclo(this, Opciones.VIB_NOMBRES,
+        }, 38 * esc, 13.5f * esc) });
+        ajustes.add(new Object[] { "Contador de FPS", UiMando.ciclo(this, new String[] { "No", "Sí" },
+                Opciones.flag(this, Opciones.CONTADOR_FPS) ? 1 : 0, TEXTO, fondoSel, pos -> {
+            Opciones.prefs(this).edit().putBoolean(Opciones.CONTADOR_FPS, pos == 1).apply();
+            mostrarFps(pos == 1);
+        }, 38 * esc, 13.5f * esc) });
+        ajustes.add(new Object[] { "Vibración del juego", UiMando.ciclo(this, Opciones.VIB_NOMBRES,
                 Opciones.clamp(Opciones.get(this, Opciones.VIB_JUEGO), Opciones.VIB_NOMBRES.length), TEXTO, fondoSel, pos -> {
             Opciones.prefs(this).edit().putInt(Opciones.VIB_JUEGO, pos).apply();
             Logros.vibrar(this, pos, 60);
-        }));
-        ajuste(p, "Vibración al tocar", UiMando.ciclo(this, Opciones.VIB_NOMBRES, Opciones.vibracion(this), TEXTO, fondoSel, pos -> {
+        }, 38 * esc, 13.5f * esc) });
+        ajustes.add(new Object[] { "Vibración al tocar", UiMando.ciclo(this, Opciones.VIB_NOMBRES, Opciones.vibracion(this),
+                TEXTO, fondoSel, pos -> {
             Opciones.prefs(this).edit().putInt(Opciones.VIB_NIVEL, pos).apply();
             Logros.vibrar(this, pos, 40);
-        }));
-        ajuste(p, "Contador de FPS", UiMando.ciclo(this, new String[] { "No", "Sí" }, Opciones.flag(this, Opciones.CONTADOR_FPS) ? 1 : 0,
-                TEXTO, fondoSel, pos -> {
-            Opciones.prefs(this).edit().putBoolean(Opciones.CONTADOR_FPS, pos == 1).apply();
-            mostrarFps(pos == 1);
-        }));
+        }, 38 * esc, 13.5f * esc) });
+        LinearLayout filaAj = null;
+        java.util.List<View> filaRej = null;
+        for (int k = 0; k < ajustes.size(); k++) {
+            if (k % columnas == 0) {
+                filaAj = fila(p, 6);
+                filaRej = new java.util.ArrayList<>();
+                rejilla.add(filaRej);
+            }
+            LinearLayout sel = (LinearLayout) ajustes.get(k)[1];
+            ajuste(filaAj, (String) ajustes.get(k)[0], sel, k % columnas == 0, columnas);
+            filaRej.add(sel);
+        }
 
-        Button reset = boton("↺  Restablecer ajustes", false);
-        reset.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        // ---- footer: how to use it, and reset
+        LinearLayout pie = fila(p, 10);
+        TextView ayuda = new TextView(this);
+        ayuda.setText(hayMando()
+                ? (columnas > 1 ? "Ⓐ elegir · Ⓐ en un ajuste y ◀ ▶ para cambiarlo · Ⓑ volver" : "Ⓐ elegir · ◀ ▶ cambiar · Ⓑ volver")
+                : "Toca fuera del panel para volver al juego");
+        ayuda.setTextColor(TENUE);
+        ayuda.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12 * esc);
+        ayuda.setMaxLines(2);
+        pie.addView(ayuda, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button reset = boton("↺  Restablecer", false);
+        reset.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13 * esc);
+        reset.setSingleLine(true);
+        reset.setPadding(px(14), 0, px(14), 0);
+        reset.setMinHeight(0); reset.setMinimumHeight(0); reset.setMinWidth(0); reset.setMinimumWidth(0);
         reset.setOnClickListener(v -> {
             Opciones.restablecer(this, Opciones.FILTRO, Opciones.FILTRO_FUERZA, Opciones.FPS, Opciones.VIB_JUEGO, Opciones.VIB_NIVEL, Opciones.CONTADOR_FPS);
             aplicarEnVivo();
@@ -847,41 +952,195 @@ public class MewActivity extends SDLActivity {
             seleccionar(rejilla.size() - 1, 0);
         });
         resaltarFoco(reset);
-        LinearLayout.LayoutParams lpr = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
-        lpr.topMargin = dp(10);
-        p.addView(reset, lpr);
+        pie.addView(reset, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(38)));
         java.util.List<View> filaReset = new java.util.ArrayList<>();
         filaReset.add(reset);
         rejilla.add(filaReset);
 
-        ScrollView sv = new ScrollView(this);                   // only scrolls on very short screens
+        ScrollView sv = new ScrollView(this);                   // only scrolls if even the smallest scale does not fit
         sv.setVerticalScrollBarEnabled(false);
+        sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         sv.addView(p);
-        FrameLayout.LayoutParams lpm = new FrameLayout.LayoutParams(ancho, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-        lpm.topMargin = dp(10); lpm.bottomMargin = dp(10);
+        FrameLayout.LayoutParams lpm = new FrameLayout.LayoutParams(dp(panelDp), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        lpm.topMargin = dp(8); lpm.bottomMargin = dp(8);
         menu.addView(sv, lpm);
         menuPanel = sv;
         menu.setVisibility(View.GONE);
         mLayout.addView(menu, new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        Log.i("Mewgenics", String.format(Locale.ROOT, "quick menu for %.0fx%.0f dp: panel %.0f dp, %d per row, %d columns, scale %.2f",
+                wDp, hDp, panelDp, porFila, columnas, esc));
     }
 
-    /** A settings row: label | selector. */
-    private void ajuste(LinearLayout p, String nombre, LinearLayout selector) {
+    /** A settings cell: name | selector (half of a row with two columns). */
+    private void ajuste(LinearLayout fila, String nombre, LinearLayout selector, boolean primera, int columnas) {
         LinearLayout f = new LinearLayout(this);
         f.setOrientation(LinearLayout.HORIZONTAL);
         f.setGravity(Gravity.CENTER_VERTICAL);
         TextView l = new TextView(this);
         l.setText(nombre);
         l.setTextColor(TEXTO);
-        l.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        l.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14 * esc);
+        l.setMaxLines(2);
+        l.setPadding(px(4), 0, px(6), 0);
         f.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        f.addView(selector, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.6f));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(6);
-        p.addView(f, lp);
-        java.util.List<View> r = new java.util.ArrayList<>();
-        r.add(selector);
-        rejilla.add(r);
+        f.addView(selector, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, columnas > 1 ? 1.25f : 1.6f));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (!primera) lp.leftMargin = px(14);
+        fila.addView(f, lp);
+    }
+
+    /** The screen changed size (rotation lock off, split screen, a foldable): the menu is built again. */
+    private void alCambiarTamano() {
+        if (mLayout == null) return;
+        if (menu != null && (menuAncho != mLayout.getWidth() || menuAlto != mLayout.getHeight())) {
+            boolean visible = menu.getVisibility() == View.VISIBLE;
+            UiMando.terminarEdicion();
+            UiMando.marcar(null);
+            mLayout.removeView(menu);
+            menu = null;
+            if (visible) {
+                construirMenu();
+                menu.setVisibility(View.VISIBLE);
+                menu.bringToFront();
+                if (abiertoConMando || hayMando()) seleccionar(Math.min(selR, rejilla.size() - 1), 0);
+            }
+        }
+        actualizarBotonMenu();
+    }
+
+    // ---------------------------------------------------------------- on-screen quick-menu button
+    /** A small round button in a corner (in the black bars when the screen has them) for touch-only
+     * devices: it opens the quick menu. Drag it to move it; the place is remembered. */
+    private TextView botonMenu;
+    private float bmX0, bmY0, bmDx, bmDy;
+    private boolean bmArrastre;
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private void crearBotonMenu() {
+        if (mLayout == null || botonMenu != null) return;
+        botonMenu = new TextView(this);
+        botonMenu.setText("☰");
+        botonMenu.setGravity(Gravity.CENTER);
+        botonMenu.setTextColor(TEXTO);
+        botonMenu.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 19);
+        botonMenu.setTypeface(Typeface.DEFAULT_BOLD);
+        botonMenu.setIncludeFontPadding(false);
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(Color.argb(160, 24, 18, 22));
+        g.setStroke(dp(1.5f), Color.argb(190, 255, 196, 92));
+        botonMenu.setBackground(g);
+        botonMenu.setAlpha(0.7f);
+        botonMenu.setContentDescription("Menú rápido");
+        botonMenu.setVisibility(View.GONE);
+        botonMenu.setOnTouchListener((v, ev) -> {
+            switch (ev.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    bmX0 = ev.getRawX(); bmY0 = ev.getRawY();
+                    bmDx = v.getX() - bmX0; bmDy = v.getY() - bmY0;
+                    bmArrastre = false;
+                    v.setAlpha(1f);
+                    v.animate().scaleX(1.15f).scaleY(1.15f).setDuration(80).start();
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    if (!bmArrastre && Math.hypot(ev.getRawX() - bmX0, ev.getRawY() - bmY0) > dp(12)) bmArrastre = true;
+                    if (bmArrastre) situarBotonMenu(ev.getRawX() + bmDx, ev.getRawY() + bmDy);
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(80).start();
+                    v.setAlpha(0.7f);
+                    if (bmArrastre) {
+                        int[] a = area();
+                        int t = v.getWidth();
+                        Opciones.prefs(this).edit()
+                                .putFloat("boton_menu_x", v.getX() / Math.max(1, a[4] - t))
+                                .putFloat("boton_menu_y", v.getY() / Math.max(1, a[5] - t)).apply();
+                        evitarFps();
+                    } else if (ev.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
+                        Logros.vibrar(this, Opciones.vibracion(this), 15);
+                        abiertoConMando = false;
+                        alternarMenu();
+                    }
+                    return true;
+            }
+            return false;
+        });
+        int t = dp(42);
+        mLayout.addView(botonMenu, new RelativeLayout.LayoutParams(t, t));
+        // controllers plugged in or out: the button follows
+        android.hardware.input.InputManager im = (android.hardware.input.InputManager) getSystemService(INPUT_SERVICE);
+        if (im != null) {
+            oyenteMandos = new android.hardware.input.InputManager.InputDeviceListener() {
+                @Override public void onInputDeviceAdded(int id) { actualizarBotonMenu(); }
+                @Override public void onInputDeviceRemoved(int id) { actualizarBotonMenu(); }
+                @Override public void onInputDeviceChanged(int id) { actualizarBotonMenu(); }
+            };
+            im.registerInputDeviceListener(oyenteMandos, ui);
+        }
+    }
+    private android.hardware.input.InputManager.InputDeviceListener oyenteMandos;
+
+    private void situarBotonMenu(float x, float y) {
+        int[] a = area();
+        int t = dp(42);
+        botonMenu.setX(Math.max(a[0], Math.min(x, a[4] - a[2] - t)));
+        botonMenu.setY(Math.max(a[1], Math.min(y, a[5] - a[3] - t)));
+    }
+
+    /** Default place: the top of the left black bar on long phones, the right end of the top bar on
+     * 4:3 / 16:10 screens, the top left corner on 16:9; a place the player dragged it to wins. */
+    private void colocarBotonMenu() {
+        if (botonMenu == null) return;
+        int[] a = area();
+        int w = a[4], h = a[5], t = dp(42), m = dp(8);
+        float fx = Opciones.prefs(this).getFloat("boton_menu_x", -1f), fy = Opciones.prefs(this).getFloat("boton_menu_y", -1f);
+        float x, y;
+        if (fx >= 0 && fy >= 0) { x = fx * (w - t); y = fy * (h - t); }
+        else {
+            float asp = (float) w / h, juego = 16f / 9f;
+            if (asp > juego + 0.03f) {
+                float barra = (w - h * juego) / 2f;
+                x = barra >= t + m ? Math.max(a[0] + m / 2f, (barra - t) / 2f) : a[0] + m;
+                y = a[1] + m;
+            } else if (asp < juego - 0.03f) {
+                float barra = (h - w / juego) / 2f;
+                x = w - a[2] - m - t;
+                y = barra >= t + m / 2f ? Math.max(a[1], (barra - t) / 2f) : a[1] + m;
+            } else { x = a[0] + m; y = a[1] + m; }
+        }
+        situarBotonMenu(x, y);
+        evitarFps();
+    }
+
+    /** The FPS counter (top left) moves below the button when they would overlap. */
+    private void evitarFps() {
+        if (fpsView == null) return;
+        boolean choca = botonMenu != null && botonMenu.getVisibility() == View.VISIBLE
+                && botonMenu.getX() < dp(120) && botonMenu.getY() < dp(36);
+        fpsView.setTranslationY(choca ? botonMenu.getY() + dp(42) + dp(4) - dp(8) : 0);
+    }
+
+    /** A real controller (with A/B buttons) is connected: built-in pads of handhelds count too. */
+    private static boolean hayMandoReal() {
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice d = InputDevice.getDevice(id);
+            if (d == null || d.isVirtual()) continue;
+            int s = d.getSources();
+            if ((s & InputDevice.SOURCE_GAMEPAD) != InputDevice.SOURCE_GAMEPAD && (s & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK) continue;
+            boolean[] k = d.hasKeys(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B);
+            if (k[0] || k[1]) return true;
+        }
+        return false;
+    }
+
+    private void actualizarBotonMenu() {
+        if (botonMenu == null) return;
+        int modo = Opciones.clamp(Opciones.get(this, Opciones.BOTON_MENU), Opciones.BOTON_MENU_NOMBRES.length);
+        boolean abierto = menu != null && menu.getVisibility() == View.VISIBLE;
+        boolean ver = !abierto && (modo == 1 || (modo == 0 && !hayMandoReal()));
+        botonMenu.setVisibility(ver ? View.VISIBLE : View.GONE);
+        if (ver) { botonMenu.bringToFront(); colocarBotonMenu(); }
+        else evitarFps();
     }
 
     // ------------------------------------------------------------------ trucos
