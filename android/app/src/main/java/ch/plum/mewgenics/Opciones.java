@@ -295,8 +295,9 @@ final class Opciones {
         return "texture_scale_big=" + TEXTURAS_VALORES[clamp(get(c, TEXTURAS), TEXTURAS_VALORES.length)]
                 + ";curve_resolution=" + VECTORES_VALORES[clamp(get(c, VECTORES), VECTORES_VALORES.length)]
                 + ";antialias=" + AA_VALORES[clamp(get(c, AA), AA_VALORES.length)]
-                + (flag(c, BOTONES) ? ";zcontrolbinding_hendturn_numbindings=1;zcontrolbinding_hendturn_0_buttonid=65"
-                        + ";zcontrolbinding_hendturn_0_direction=0;zcontrolbinding_hendturn_0_type=1" : "")
+                // F8 = end turn, always bound: the on-screen buttons can be switched on mid-game (quick menu)
+                + ";zcontrolbinding_hendturn_numbindings=1;zcontrolbinding_hendturn_0_buttonid=65"
+                + ";zcontrolbinding_hendturn_0_direction=0;zcontrolbinding_hendturn_0_type=1"
                 + (get(c, MEMORIA) >= 1 ? ";texture_scale_small=0.5;soundeffect_cache_size_mb=24;texture_atlas_size=2048" : "")
                 + opcional(c, RUIDO, "noise_and_grain", EFECTO_VALORES)
                 + opcional(c, VINETA, "vignette_flicker", VINETA_VALORES)

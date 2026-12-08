@@ -224,6 +224,15 @@ public class MewActivity extends SDLActivity {
 
     // ---------------------------------------------------------------- on-screen buttons
     private TextView botonDerecho;
+    private LinearLayout botonesCol;                            // the on-screen buttons column, null until first shown
+    /** Quick menu: the extra on-screen buttons on or off, at once. */
+    private void alternarBotones(Button b) {
+        boolean on = !Opciones.flag(this, Opciones.BOTONES);
+        Opciones.prefs(this).edit().putBoolean(Opciones.BOTONES, on).apply();
+        if (on && botonesCol == null) crearBotones();
+        if (botonesCol != null) botonesCol.setVisibility(on ? View.VISIBLE : View.GONE);
+        b.setText(textoFicha("🖐", on ? "Botones: sí" : "Botones: no"));
+    }
     private TextView boton(String t) {
         TextView b = new TextView(this);
         b.setText(t);
@@ -243,6 +252,7 @@ public class MewActivity extends SDLActivity {
     private void crearBotones() {
         if (mLayout == null) return;
         LinearLayout col = new LinearLayout(this);
+        botonesCol = col;
         col.setOrientation(LinearLayout.VERTICAL);
         botonDerecho = boton("🖱\nDerecho");
         botonDerecho.setOnClickListener(v -> {
@@ -640,14 +650,17 @@ public class MewActivity extends SDLActivity {
         return f;
     }
     private Button primerBoton;
-    /** An action tile of the quick menu: a big icon over its name. */
-    private Button accion(LinearLayout f, String icono, String nombre, View.OnClickListener l) {
-        Button b = boton("", false);
+    private static CharSequence textoFicha(String icono, String nombre) {
         android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
         sb.append(icono);
         sb.setSpan(new android.text.style.RelativeSizeSpan(1.35f), 0, icono.length(), 0);
         sb.append("\n").append(nombre);
-        b.setText(sb);
+        return sb;
+    }
+    /** An action tile of the quick menu: a big icon over its name. */
+    private Button accion(LinearLayout f, String icono, String nombre, View.OnClickListener l) {
+        Button b = boton("", false);
+        b.setText(textoFicha(icono, nombre));
         b.setMaxLines(2);
         b.setEllipsize(android.text.TextUtils.TruncateAt.END);
         b.setGravity(Gravity.CENTER);
@@ -765,6 +778,11 @@ public class MewActivity extends SDLActivity {
                                    { "💾", "Copia" }, { "🏠", "Lanzador" }, { "✕", "Salir" } }
                 : new String[][] { { "▶", "Continuar" }, { "⏸", "Menú del juego" }, { "🏆", "Logros" },
                                    { "💾", "Copia" }, { "🏠", "Lanzador" }, { "✕", "Salir" } };
+        // extra on-screen buttons (right click, tactical view, end turn): on/off right here, after "Copia"
+        int iBot = trucos ? 5 : 4;
+        java.util.List<String[]> nl = new java.util.ArrayList<>(java.util.Arrays.asList(nombres));
+        nl.add(iBot, new String[] { "🖐", Opciones.flag(this, Opciones.BOTONES) ? "Botones: sí" : "Botones: no" });
+        nombres = nl.toArray(new String[0][]);
         int n = nombres.length;
 
         // ---- layout for this screen: panel width, action tiles per row, setting columns, then the scale
@@ -858,6 +876,7 @@ public class MewActivity extends SDLActivity {
                     .setNegativeButton("Cancelar", null)
                     .show()));
         if (trucos) lista.add(3, v -> mostrarTrucos());
+        lista.add(iBot, v -> alternarBotones((Button) v));   // extra on-screen buttons on/off
         LinearLayout fila = null;
         java.util.List<View> filaVista = null;
         for (int k = 0; k < n; k++) {

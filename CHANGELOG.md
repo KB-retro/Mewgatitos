@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.6
+- Menú rápido: nueva ficha «🖐 Botones: sí/no» que enciende o apaga al momento los botones extra en pantalla
+  (clic derecho, vista táctica, terminar turno). Con trucos las acciones quedan en dos filas de 4, sin hueco.
+- La tecla F8 (terminar turno) queda asignada siempre, para que el botón funcione aunque se active a mitad de
+  partida.
+
 ## 0.8.5
 - Menú rápido adaptable a cualquier pantalla (4:3, 16:10, 16:9, 19.5:9, 20:9, 21:9…): mide el área real (sin
   la cámara frontal), elige cuántas acciones caben por fila (filas equilibradas, 7 → 4 + 3), pone los ajustes
