@@ -393,6 +393,12 @@ public class Launcher extends Activity {
                 Button part = boton("💾  Copias de seguridad de partidas", false);
                 part.setOnClickListener(v -> mostrarPartidas());
                 logr.addView(part);
+                Button pc = boton("🖥  Partidas del PC (Steam)", false);
+                pc.setOnClickListener(v -> mostrarPartidasPc());
+                LinearLayout.LayoutParams lpc = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lpc.topMargin = dp(8);
+                logr.addView(pc, lpc);
+                nota(logr, "Pasa tus partidas del PC al móvil y al revés (archivos steamcampaign01.sav, 02 y 03).");
                 LinearLayout ayuda = seccion("Si algo falla");
                 Button reg = boton("🧾  Guardar registro técnico", false);
                 reg.setOnClickListener(v -> {
@@ -552,9 +558,11 @@ public class Launcher extends Activity {
         });
     }
 
+    private long falloVisto;                                     // fallo.txt already shown (its mtime)
     private void mostrarFalloAnterior() {
         File f = new File(userDir(this), "fallo.txt");
-        if (!f.isFile()) return;
+        if (!f.isFile() || f.lastModified() == falloVisto) return;
+        falloVisto = f.lastModified();
         String txt;
         try { txt = new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8); }
         catch (Exception e) { return; }
@@ -576,9 +584,11 @@ public class Launcher extends Activity {
                 .show();
     }
 
-    /** Cierra la app entera (lanzador y juego, que comparten proceso). */
+    /** Cierra la app entera: el juego va en su propio proceso («:game») y el lanzador en el principal. */
     static void salir(Activity a) {
         a.finishAffinity();
+        int pid = PartidasPc.pidJuego(a);
+        if (pid != 0 && pid != android.os.Process.myPid()) android.os.Process.killProcess(pid);
         android.os.Process.killProcess(android.os.Process.myPid());
     }
 
@@ -645,7 +655,76 @@ public class Launcher extends Activity {
     }
 
     // -------------------------------------------------------------------- copias de partidas
-    private static final int EXPORTAR = 2, RESTAURAR = 3, REGISTRO = 4;
+    private static final int EXPORTAR = 2, RESTAURAR = 3, REGISTRO = 4, IMPORTAR_PC = 5, EXPORTAR_PC = 6;
+    private int huecoPc;
+
+    // -------------------------------------------------------------------- partidas del PC
+    private void mostrarPartidasPc() {
+        File u = userDir(this);
+        StringBuilder estado = new StringBuilder();
+        for (int i = 0; i < PartidasPc.HUECOS; i++) estado.append("\n• ").append(PartidasPc.resumen(u, i));
+        new AlertDialog.Builder(this)
+                .setTitle("🖥 Partidas del PC (Steam)")
+                .setMessage("En el PC están en:\n%APPDATA%\\Glaiel Games\\Mewgenics\\<número de Steam>\\saves\\\n"
+                        + "Copia steamcampaign01.sav (02, 03 para las otras partidas) al móvil y elígelo aquí. "
+                        + "La partida que haya en ese hueco se guarda antes en una copia.\n" + estado)
+                .setPositiveButton("Importar del PC", (d, w) -> {
+                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("*/*");
+                    startActivityForResult(i, IMPORTAR_PC);
+                })
+                .setNeutralButton("Exportar al PC", (d, w) -> elegirHuecoPc("¿Qué partida exportar?", h -> {
+                    huecoPc = h;
+                    Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("application/octet-stream");
+                    i.putExtra(Intent.EXTRA_TITLE, PartidasPc.archivo(u, h).getName());
+                    startActivityForResult(i, EXPORTAR_PC);
+                }))
+                .setNegativeButton("Cerrar", null)
+                .show();
+    }
+
+    private void elegirHuecoPc(String titulo, java.util.function.IntConsumer al) { elegirHuecoPc(titulo, 0, al); }
+    private void elegirHuecoPc(String titulo, int inicial, java.util.function.IntConsumer al) {
+        File u = userDir(this);
+        String[] op = new String[PartidasPc.HUECOS];
+        for (int i = 0; i < op.length; i++) op[i] = PartidasPc.resumen(u, i);
+        int[] sel = { inicial };
+        new AlertDialog.Builder(this)
+                .setTitle(titulo)
+                .setSingleChoiceItems(op, inicial, (d, w) -> sel[0] = w)
+                .setPositiveButton("Aceptar", (d, w) -> al.accept(sel[0]))
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    /** Importar con el juego abierto: el juego volvería a escribir su partida encima. Se cierra antes. */
+    private void importarPc(Uri u, int hueco) {
+        int pid = PartidasPc.pidJuego(this);
+        if (pid != 0) {
+            new AlertDialog.Builder(this).setTitle("El juego está abierto")
+                    .setMessage("Para importar hay que cerrarlo; lo que no hayas guardado en la partida se pierde. ¿Cerrarlo e importar?")
+                    .setPositiveButton("Cerrar e importar", (d, w) -> {
+                        android.os.Process.killProcess(pid);
+                        ui.postDelayed(() -> importarPc(u, hueco), 600);
+                    })
+                    .setNegativeButton("Cancelar", null).show();
+            return;
+        }
+        status.setText("Importando la partida del PC…");
+        new Thread(() -> {
+            String m;
+            try { m = PartidasPc.importar(this, userDir(this), u, hueco); }
+            catch (Exception e) { m = "✖ No se pudo importar: " + e.getMessage(); }
+            String mm = m;
+            ui.post(() -> {
+                status.setText(mm.split("\n")[0]);
+                new AlertDialog.Builder(this).setTitle("Partidas del PC").setMessage(mm).setPositiveButton("Vale", null).show();
+            });
+        }, "partida-pc").start();
+    }
 
     private void mostrarPartidas() {
         new AlertDialog.Builder(this)
@@ -976,6 +1055,7 @@ public class Launcher extends Activity {
         if (brasas != null) brasas.setActivo(true);
         inmersivo(this);
         if (play != null && importer == null) refresh();   // p. ej. después de que una tienda bajara los datos
+        mostrarFalloAnterior();                              // el juego (otro proceso) pudo cerrarse por un fallo
     }
 
     private void refresh() {
@@ -1004,6 +1084,24 @@ public class Launcher extends Activity {
         super.onActivityResult(req, res, data);
         if (req == REGISTRO) {
             if (res == RESULT_OK && data != null && data.getData() != null) guardarRegistro(data.getData());
+            return;
+        }
+        if (req == IMPORTAR_PC && res == RESULT_OK && data != null && data.getData() != null) {
+            Uri u = data.getData();
+            String n = PartidasPc.nombre(this, u);
+            elegirHuecoPc("¿En qué partida meter «" + n + "»?", PartidasPc.huecoDe(n), h -> importarPc(u, h));
+            return;
+        }
+        if (req == EXPORTAR_PC && res == RESULT_OK && data != null && data.getData() != null) {
+            Uri u = data.getData();
+            int h = huecoPc;
+            new Thread(() -> {
+                String m;
+                try { m = PartidasPc.exportar(this, userDir(this), h, u); }
+                catch (Exception e) { m = "✖ No se pudo exportar: " + e.getMessage(); }
+                String mm = m;
+                ui.post(() -> new AlertDialog.Builder(this).setTitle("Partidas del PC").setMessage(mm).setPositiveButton("Vale", null).show());
+            }, "partida-pc").start();
             return;
         }
         if ((req == EXPORTAR || req == RESTAURAR) && res == RESULT_OK && data != null && data.getData() != null) {

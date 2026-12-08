@@ -233,8 +233,15 @@ static void method(CPU *c)
         else if (k == 18) r = 0;                              /* UserHasLicenseForApp: k_EUserHasLicenseResultHasLicense */
         else if (k == 24 || k == 23) r = 1;
     } else if (!strncmp(ifn, "SteamFriends", 12)) {
+        /* SteamFriends018: #0 GetPersonaName, #1 GetPersonaState, #2 GetFriendCount, #3 GetFriendByIndex,
+         * #6 GetFriendPersonaName, #8 GetFriendPersonaNameHistory. #2 used to answer 1 (one friend) and
+         * the friend's name came back NULL: the game crashed as soon as it listed friends (fix from the
+         * original port, zwaetschge/mewgenics-android 0.2.4) */
         if (k == 0) r = (uintptr_t)"Player";                  /* GetPersonaName */
-        else if (k == 2) r = 1;                               /* GetPersonaState: online */
+        else if (k == 1) r = 1;                               /* GetPersonaState: online */
+        else if (k == 2) r = 0;                               /* GetFriendCount: no friends */
+        else if (k == 3) sret = 2;                            /* GetFriendByIndex: k_steamIDNil */
+        else if (k == 6 || k == 8) r = (uintptr_t)"";         /* never NULL */
     } else if (!strncmp(ifn, "SteamUtils", 10)) {
         if (k == 2) r = 1;                                    /* GetConnectedUniverse: public */
         else if (k == 3) r = (uint64_t)time(NULL);            /* GetServerRealTime */
@@ -254,7 +261,7 @@ static void method(CPU *c)
         userstats(c, k, &r);
         if (k == 6 || k == 2 || k == 3) dup = 0;              /* log every unlock / stat call name below */
     }
-    if (sret) { wr64(c->rdx, steamid); r = c->rdx; }
+    if (sret) { wr64(c->rdx, sret == 2 ? 0 : steamid); r = c->rdx; }
     if (!dup && !strncmp(ifn, "STEAMUSERSTATS", 14) && c->rdx && k <= 8)
         w64_log("[steam] %s(%.80s)", n, (const char *)(uintptr_t)c->rdx);
     else if (!dup) w64_log("[steam] %s (rdx %#llx r8 %#llx) -> %#llx%s", n, (unsigned long long)c->rdx, (unsigned long long)c->r8,

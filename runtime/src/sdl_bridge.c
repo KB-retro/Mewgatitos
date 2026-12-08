@@ -431,7 +431,7 @@ static void release_pending(uint64_t at)
 
 /* ---- two-finger gestures: pinch = mouse wheel (the game's zoom), drag = camera (right stick of a
  * virtual pad, W64_TOUCH_PAN=1), both still = right click; W64_TOUCH_ZOOM=0 turns pinch off */
-static int g_two, g_gest, g_panned, g_arm_right, g_armed;
+static int g_two, g_gest, g_panned, g_arm_right, g_armed, g_three;
 static float g_rx, g_ry, g_d0, g_dlast, g_mx0, g_my0;
 static struct { SDL_FingerID id; float x, y; int on; } g_f[2];
 static void finger_set(const SDL_Event *e, int down)
@@ -455,7 +455,7 @@ static void two_measure(SDL_WindowID win, float *d, float *mx, float *my)
 static int env_on(const char *n, int def) { const char *v = getenv(n); return v ? atoi(v) != 0 : def; }
 static void two_motion(SDL_WindowID win)
 {
-    if (!g_f[0].on || !g_f[1].on) return;
+    if (!g_f[0].on || !g_f[1].on || g_three) return;          /* three fingers: no zoom / camera */
     float d, mx, my;
     two_measure(win, &d, &mx, &my);
     int ww = 1280, wh = 720;
@@ -528,12 +528,38 @@ static int touch_filter_inner(SDL_Event *e)
         if (fl) SDL_free(fl);
         if (n == 1 && (g_fingers || g_two)) {
             w64_log("[touch] finger count resync (%d stale)", g_fingers);
-            g_fingers = 0; g_two = 0; g_gest = 0;
+            if (g_three) {                                      /* never leave the tactical view stuck on */
+                SDL_Event m;
+                memset(&m, 0, sizeof m);
+                m.type = SDL_EVENT_MOUSE_BUTTON_UP;
+                m.button.timestamp = SDL_GetTicksNS();
+                m.button.windowID = e->tfinger.windowID;
+                m.button.which = 1;
+                m.button.button = SDL_BUTTON_MIDDLE;
+                q_push(&m);
+            }
+            g_fingers = 0; g_two = 0; g_gest = 0; g_three = 0;
             memset(g_f, 0, sizeof g_f);
             if (g_panned) { void w64_vpad_stick(float, float); w64_vpad_stick(0, 0); g_panned = 0; }
         }
         g_fingers++;
         finger_set(e, 1);
+        if (g_two && g_fingers == 3 && !g_gest && !g_three) {
+            /* three fingers down: the game's tactical view (middle button) while they stay down */
+            g_three = 1;
+            SDL_Event m;
+            memset(&m, 0, sizeof m);
+            m.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+            m.button.timestamp = SDL_GetTicksNS();
+            m.button.windowID = e->tfinger.windowID;
+            m.button.which = 1;
+            m.button.button = SDL_BUTTON_MIDDLE;
+            m.button.down = true;
+            m.button.clicks = 1;
+            m.button.x = g_rx; m.button.y = g_ry;
+            q_push(&m);
+            w64_log("[touch] three fingers -> tactical view (middle button held)");
+        }
         if (g_fingers == 2 && g_has_pending) {
             /* two fingers: a right click if they lift without moving, otherwise pinch / pan */
             g_has_pending = 0; g_swallow_left_up = 1; g_lock = 0;
@@ -552,7 +578,17 @@ static int touch_filter_inner(SDL_Event *e)
         if (g_fingers > 0) g_fingers--;
         finger_set(e, 0);
         if (g_two && g_fingers == 0) {
-            if (!g_gest) {
+            if (g_three) {                                      /* tactical view off */
+                SDL_Event m;
+                memset(&m, 0, sizeof m);
+                m.type = SDL_EVENT_MOUSE_BUTTON_UP;
+                m.button.timestamp = SDL_GetTicksNS();
+                m.button.windowID = e->tfinger.windowID;
+                m.button.which = 1;
+                m.button.button = SDL_BUTTON_MIDDLE;
+                m.button.x = g_rx; m.button.y = g_ry;
+                q_push(&m);
+            } else if (!g_gest) {
                 SDL_Event r;
                 memset(&r, 0, sizeof r);
                 r.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
@@ -573,7 +609,7 @@ static int touch_filter_inner(SDL_Event *e)
                 void w64_vpad_stick(float, float);
                 w64_vpad_stick(0, 0);
             }
-            g_two = 0; g_gest = 0; g_panned = 0;
+            g_two = 0; g_gest = 0; g_panned = 0; g_three = 0;
         }
         return 1;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:

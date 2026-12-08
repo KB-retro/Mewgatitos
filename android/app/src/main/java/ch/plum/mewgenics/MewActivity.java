@@ -75,6 +75,7 @@ public class MewActivity extends SDLActivity {
         // full screen right after SDL set up the window (before it would crash: SDL still requests window
         // features in onCreate) and before its surface is laid out; the theme is full screen as well
         super.onCreate(b);
+        Launcher.registrarFallos(this);                         // own process (":game"): its own crash handler
         Launcher.inmersivo(this);
         if (mSurface == null) return;
 

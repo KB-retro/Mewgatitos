@@ -136,7 +136,11 @@ final class Opciones {
             return b > 0 && a > 2.0f * b;
         } catch (Throwable t) { return false; }
     }
-    static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+    /* The launcher and the game run in two processes (the game in ":game"): each keeps its own copy of the
+     * options in memory. MODE_MULTI_PROCESS makes every call check the file and reload it if the other
+     * process wrote it (deprecated, but still does exactly that for a small file like this one). */
+    @SuppressWarnings("deprecation")
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE | Context.MODE_MULTI_PROCESS); }
 
     /** First start: the recommended values for this device (an old "full resolution" choice is kept). */
     static void asegurar(Context c) {

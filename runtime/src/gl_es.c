@@ -367,6 +367,16 @@ static void es_glTexStorage2D(CPU *c)
 /* ---------------------------------------------------------------- blits */
 /* ES rejects depth/stencil bits in a blit whose buffers differ in format (the window surface
  * usually has none) where desktop GL ignores them; log the rest once. */
+/* Source framebuffers already checked for the multisampled case: 1 = plain, 2 = multisampled. Cleared
+ * when a multisampled renderbuffer is made (the game's antialiasing option). */
+static struct { int32_t fb; int st; } g_blit_ok[32];
+static int blit_state(int32_t fb) { for (int i = 0; i < 32; i++) if (g_blit_ok[i].st && g_blit_ok[i].fb == fb) return g_blit_ok[i].st; return 0; }
+static void blit_mark(int32_t fb, int st)
+{
+    static int next;
+    for (int i = 0; i < 32; i++) if (g_blit_ok[i].st && g_blit_ok[i].fb == fb) { g_blit_ok[i].st = st; return; }
+    g_blit_ok[next].fb = fb; g_blit_ok[next].st = st; next = (next + 1) % 32;
+}
 static void es_glBlitFramebuffer(CPU *c)
 {
     if (!w64_gles) DESKTOP("glBlitFramebuffer");
@@ -383,9 +393,15 @@ static void es_glBlitFramebuffer(CPU *c)
     int pfb = w64_postfx_fbo();
     if (drawfb == 0 || readfb == 0 || (pfb && (drawfb == pfb || readfb == pfb))) mask &= 0x4000;          /* default framebuffer: colour only */
     if (filter == 0x2601 && (mask & 0x500)) filter = 0x2600; /* LINEAR not allowed for depth/stencil */
-    ge();
+    /* glGetError makes the driver wait for the GPU: only needed to catch the multisampled-source case
+     * below: each source framebuffer is checked on its first blit, the plain ones (no antialiasing, the
+     * usual setting on Android) then go straight through (as in the original port 0.2.3; rain and
+     * battles blit every frame) */
+    int chk = mask == 0x4000 && blit_state(readfb) != 1;
+    if (chk) ge();
     p(AI(0), AI(1), AI(2), AI(3), AI(4), AI(5), AI(6), AI(7), mask, filter);
-    uint32_t e = ge();
+    uint32_t e = chk ? ge() : 0;
+    if (chk) blit_mark(readfb, e == 0x502 ? 2 : 1);
     if (e == 0x502 && mask == 0x4000) {
         /* multisampled source: ES resolves only between identical rectangles. Resolve into a
          * single-sample colour buffer first, then copy with offset/scale from there. */
@@ -665,6 +681,7 @@ static void es_glRenderbufferStorage(CPU *c)
 static void es_glRenderbufferStorageMultisample(CPU *c)
 {
     HOST(p, "glRenderbufferStorageMultisample", void (*)(uint32_t, int32_t, uint32_t, int32_t, int32_t));
+    if (AI(1) > 0) memset(g_blit_ok, 0, sizeof g_blit_ok);
     vp_backtrace(c, "glRenderbufferStorageMultisample", AI(3), AI(4));
     p(AU(0), AI(1), AU(2), AI(3), AI(4));
     RETV();

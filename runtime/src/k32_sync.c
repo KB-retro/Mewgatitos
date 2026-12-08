@@ -49,6 +49,17 @@ static struct run { uint64_t start, len; } *g_free;
 static int g_nfree, g_capfree;
 static pthread_mutex_t g_arena_mu = PTHREAD_MUTEX_INITIALIZER;
 static uint64_t g_arena_live;
+/* Warm runs: up to WARM_N freed runs of at most 2 MB (16 MB in all) are kept with their pages instead
+ * of being punched out, and handed out again to an allocation of exactly that size. Rain, particles
+ * and combat previews allocate and free the same sizes every frame; each punch costs a kernel call
+ * and the next use a page fault per 4 KB (idea from the original port, zwaetschge/mewgenics-android
+ * 0.2.3). Reused runs are cleared by heap_alloc. */
+#define WARM_N     16
+#define WARM_RUN   (2ull << 20)
+#define WARM_TOTAL (16ull << 20)
+static struct run g_warm[WARM_N];
+static int g_nwarm;
+static uint64_t g_warm_bytes;
 
 static int arena_on(void)
 {
@@ -80,10 +91,21 @@ static int arena_on(void)
     return g_arena_state > 0;
 }
 static int in_arena(const void *p) { return g_arena && (const uint8_t *)p >= g_arena && (const uint8_t *)p < g_arena + ARENA; }
-static void *arena_alloc(size_t bytes)
+static void *arena_alloc(size_t bytes, int *dirty)
 {
     uint64_t need = (bytes + GRAN - 1) / GRAN;
+    *dirty = 0;
     pthread_mutex_lock(&g_arena_mu);
+    for (int i = g_nwarm - 1; i >= 0; i--)                     /* newest first: its pages are hottest */
+        if (g_warm[i].len == need) {
+            uint64_t st = g_warm[i].start;
+            g_warm[i] = g_warm[--g_nwarm];
+            g_warm_bytes -= need * GRAN;
+            g_arena_live += need * GRAN;
+            pthread_mutex_unlock(&g_arena_mu);
+            *dirty = 1;
+            return g_arena + st * GRAN;
+        }
     for (int i = 0; i < g_nfree; i++)
         if (g_free[i].len >= need) {
             uint64_t st = g_free[i].start;
@@ -99,9 +121,17 @@ static void *arena_alloc(size_t bytes)
 static void arena_free(void *p, size_t bytes)
 {
     uint64_t st = (uint64_t)((uint8_t *)p - g_arena) / GRAN, len = (bytes + GRAN - 1) / GRAN;
-    fallocate(g_arena_fd, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE, (off_t)(st * GRAN), (off_t)(len * GRAN));
     pthread_mutex_lock(&g_arena_mu);
     g_arena_live -= len * GRAN;
+    if (len * GRAN <= WARM_RUN && g_nwarm < WARM_N && g_warm_bytes + len * GRAN <= WARM_TOTAL) {
+        g_warm[g_nwarm].start = st; g_warm[g_nwarm].len = len; g_nwarm++;
+        g_warm_bytes += len * GRAN;
+        pthread_mutex_unlock(&g_arena_mu);
+        return;
+    }
+    pthread_mutex_unlock(&g_arena_mu);
+    fallocate(g_arena_fd, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE, (off_t)(st * GRAN), (off_t)(len * GRAN));
+    pthread_mutex_lock(&g_arena_mu);
     int i = 0;
     while (i < g_nfree && g_free[i].start < st) i++;
     if (g_nfree + 1 > g_capfree) { g_capfree *= 2; g_free = realloc(g_free, sizeof *g_free * (size_t)g_capfree); }
@@ -122,8 +152,15 @@ uint64_t w64_arena_live(void) { return g_arena_live; }
 static void *heap_alloc(size_t n, int zero)
 {
     if (n >= BIG_MIN && arena_on()) {
-        uint8_t *a = arena_alloc(n + HHDR + HTAIL(n));       /* fresh/punched pages read as zero */
-        if (a) { memcpy(a, &n, sizeof n); memset(a + 8, 0, 8); return a + HHDR; }
+        int dirty;
+        uint8_t *a = arena_alloc(n + HHDR + HTAIL(n), &dirty); /* fresh/punched pages read as zero */
+        if (a) {
+            /* big blocks always came zeroed (fresh or punched pages, as VirtualAlloc'd ones on Windows):
+             * a reused warm run is cleared too, whatever the caller asked (a memset is still far cheaper
+             * than a page fault per 4 KB) */
+            if (dirty) memset(a + HHDR, 0, n);
+            memcpy(a, &n, sizeof n); memset(a + 8, 0, 8); return a + HHDR;
+        }
     }
     uint8_t *p = zero ? calloc(1, n + HHDR + HTAIL(n)) : malloc(n + HHDR + HTAIL(n));
     if (!p) return NULL;

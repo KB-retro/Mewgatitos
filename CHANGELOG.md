@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.7
+Mejoras traídas (o adaptadas) del port original, zwaetschge/mewgenics-android 0.2.3-0.2.4:
+- Steam: el «Steam» falso decía que tenías un amigo y su nombre volvía vacío (NULL): el juego se cerraba al
+  listar amigos. Ahora 0 amigos y nombres nunca vacíos.
+- Lluvia y combates más fluidos y con menos calor:
+  - cada copia de imagen (glBlitFramebuffer) preguntaba a la GPU por errores y la hacía esperar; ahora solo
+    la primera vez por cada imagen de origen (para detectar el caso con antialiasing);
+  - reserva templada de memoria: hasta 16 bloques liberados de ≤ 2 MB (16 MB en total) se guardan para
+    reutilizarlos en vez de devolverlos al sistema y volver a pedirlos en cada fotograma.
+- El juego va en su propio proceso («:game»): cerrarlo o un fallo ya no se lleva el lanzador, y volver a
+  jugar arranca limpio. Opciones compartidas entre los dos procesos, «Salir» cierra ambos y un fallo del
+  juego se muestra al volver al lanzador.
+- Táctil: tres dedos en la pantalla = vista táctica mientras se mantienen (botón central del ratón).
+- Partidas del PC (Steam) en el lanzador (Juego → Partidas): importar steamcampaign01-03.sav al hueco que
+  elijas (la partida que hubiera se guarda en saves/backups; la cuenta de Steam se adapta) y exportar una
+  partida como .sav para el PC (con tu cuenta de Steam del PC si ya importaste alguna). Si el juego está
+  abierto, avisa y lo cierra antes de importar.
+
 ## 0.8.6
 - Menú rápido: nueva ficha «🖐 Botones: sí/no» que enciende o apaga al momento los botones extra en pantalla
   (clic derecho, vista táctica, terminar turno). Con trucos las acciones quedan en dos filas de 4, sin hueco.
